@@ -1,4 +1,17 @@
 -- Normal editing uses installed dependencies. dotfiles editor performs downloads.
+local treesitter = {
+  "nvim-treesitter/nvim-treesitter",
+  opts = function(_, opts)
+    opts.dotfiles_parsers = opts.ensure_installed or {}
+    opts.ensure_installed = {}
+  end,
+}
+-- Provisioning waits for parsers in a separate phase. Interactive :Lazy updates
+-- keep LazyVim's original parser update hook.
+if vim.env.DOTFILES_INSTALL_EDITOR == "1" then
+  treesitter.build = false
+end
+
 return {
   {
     "mason-org/mason.nvim",
@@ -8,6 +21,14 @@ return {
     },
     config = function(_, opts)
       require("mason").setup(opts)
+      require("mason-registry"):on("package:install:success", function()
+        vim.defer_fn(function()
+          require("lazy.core.handler.event").trigger({
+            event = "FileType",
+            buf = vim.api.nvim_get_current_buf(),
+          })
+        end, 100)
+      end)
     end,
   },
   {
@@ -33,12 +54,5 @@ return {
       opts.ensure_installed = {}
     end,
   },
-  {
-    "nvim-treesitter/nvim-treesitter",
-    build = false,
-    opts = function(_, opts)
-      opts.dotfiles_parsers = opts.ensure_installed or {}
-      opts.ensure_installed = {}
-    end,
-  },
+  treesitter,
 }

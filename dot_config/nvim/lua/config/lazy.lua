@@ -31,7 +31,7 @@ if not (vim.uv or vim.loop).fs_stat(lazypath) then
 end
 vim.opt.rtp:prepend(lazypath)
 
-if vim.env.DOTFILES_INSTALL_EDITOR == "1" then
+if vim.env.DOTFILES_INSTALL_EDITOR == "1" and vim.env.DOTFILES_UPDATE_EDITOR ~= "1" then
   -- lazy installs in multiple discovery rounds. Its lock update can discard
   -- pins for plugins not discovered yet; provisioning must only read the lock.
   require("lazy.manage.lock").update = function() end

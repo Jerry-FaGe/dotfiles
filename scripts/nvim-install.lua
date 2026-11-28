@@ -5,6 +5,16 @@ local function options(name)
   return require("lazy.core.plugin").values(plugin, "opts", false)
 end
 
+local function wait_for_runner(runner)
+  -- Runner errors need not appear as task failures, so check both channels.
+  local runner_error
+  runner._running:on("error", function(err)
+    runner_error = err
+  end)
+  runner:wait()
+  assert(not runner_error, tostring(runner_error))
+end
+
 local function provision()
   assert(vim.v.errmsg == "", vim.v.errmsg)
   local lazy = require("lazy")
@@ -14,25 +24,22 @@ local function provision()
     local lock = vim.json.decode(table.concat(vim.fn.readfile(config.options.lockfile), "\n"))
     local git = require("lazy.manage.git")
     local restore = {}
-    for name, plugin in pairs(config.plugins) do
-      if not plugin._.is_local then
-        assert(lock[name], "Plugin is not pinned: " .. name)
-        local head = git.info(plugin.dir)
-        if not head or head.commit ~= lock[name].commit then
-          table.insert(restore, name)
+    if vim.env.DOTFILES_UPDATE_EDITOR == "1" then
+      wait_for_runner(require("lazy.manage").update({ wait = false, show = false }))
+      lock = vim.json.decode(table.concat(vim.fn.readfile(config.options.lockfile), "\n"))
+    else
+      for name, plugin in pairs(config.plugins) do
+        if not plugin._.is_local then
+          assert(lock[name], "Plugin is not pinned: " .. name .. ". Run: dotfiles editor --update")
+          local head = git.info(plugin.dir)
+          if not head or head.commit ~= lock[name].commit then
+            table.insert(restore, name)
+          end
         end
       end
-    end
-    if #restore > 0 then
-      -- Listen before waiting: lazy's runner can emit an error without turning
-      -- it into a task failure (for example when default branch metadata is absent).
-      local runner = require("lazy.manage").restore({ wait = false, show = false, plugins = restore })
-      local runner_error
-      runner._running:on("error", function(err)
-        runner_error = err
-      end)
-      runner:wait()
-      assert(not runner_error, tostring(runner_error))
+      if #restore > 0 then
+        wait_for_runner(require("lazy.manage").restore({ wait = false, show = false, plugins = restore }))
+      end
     end
     local verified = 0
     for name, plugin in pairs(config.plugins) do
@@ -42,6 +49,7 @@ local function provision()
         assert(not task:has_errors(), "Plugin task failed: " .. name .. "\n" .. task:output())
       end
       if not plugin._.is_local then
+        assert(lock[name], "Plugin is not pinned: " .. name)
         assert(git.info(plugin.dir).commit == lock[name].commit, "Plugin differs from lock: " .. name)
         verified = verified + 1
       end
@@ -93,6 +101,22 @@ local function provision()
     local parsers = vim.tbl_keys(unique)
     table.sort(parsers)
     assert(ts.install(parsers, { max_jobs = 4, summary = true }):wait(840000), "Parser installation failed")
+    -- Older/manual installs can have a parser without its revision metadata.
+    -- Rebuild these once before update, whose version check requires that file.
+    local ts_config = require("nvim-treesitter.config")
+    local definitions = require("nvim-treesitter.parsers")
+    local repair = {}
+    for _, parser in ipairs(ts_config.norm_languages(parsers, { unsupported = true })) do
+      local info = definitions[parser] and definitions[parser].install_info
+      local revision_file = ts_config.get_install_dir("parser-info") .. "/" .. parser .. ".revision"
+      if info and info.revision and vim.fn.filereadable(revision_file) == 0 then
+        table.insert(repair, parser)
+      end
+    end
+    if #repair > 0 then
+      assert(ts.install(repair, { force = true, max_jobs = 4, summary = true }):wait(840000), "Parser repair failed")
+    end
+    assert(ts.update(parsers, { max_jobs = 4, summary = true }):wait(840000), "Parser update failed")
     local installed = ts.get_installed("parsers")
     for _, parser in ipairs(parsers) do
       assert(vim.tbl_contains(installed, parser), "Parser missing: " .. parser)

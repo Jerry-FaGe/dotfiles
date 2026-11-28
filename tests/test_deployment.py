@@ -188,6 +188,41 @@ class DeploymentTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual(target.read_text(), "old completion")
 
+    @unittest.skipUnless(CHEZMOI, "Requires chezmoi")
+    def test_tools_activate_versions_and_doctor_detects_stale_config(self):
+        source = self.base / "source"
+        shutil.copytree(ROOT, source, ignore=shutil.ignore_patterns(".git", "__pycache__"))
+        self.stub("chezmoi", "exec " + shlex.quote(CHEZMOI) + ' "$@"')
+        self.stub("mise", 'echo mise >> "$CALL_LOG"')
+        self.stub("tmux", "exit 0")
+        cli = ["bash", str(source / "scripts/dotfiles")]
+        self.assert_ok(self.run_command(cli + ["tools", "--profile", "minimal", "--non-interactive"]))
+        self.assertFalse((self.home / ".zshrc").exists())
+        self.assert_ok(self.run_command(cli + ["doctor", "--non-interactive"]))
+        manifest = source / "tools/profiles/minimal/mise.toml"
+        old = manifest.read_text()
+        manifest.write_text(old.replace('"0.72.0"', '"0.72.1"'))
+        stale = self.run_command(cli + ["doctor", "--non-interactive"])
+        self.assertNotEqual(stale.returncode, 0)
+        self.assertIn("Active mise configuration differs", stale.stderr)
+        self.assert_ok(self.run_command(cli + ["tools", "--non-interactive"]))
+        self.assertIn('"0.72.1"', (self.home / ".config/mise/config.toml").read_text())
+        self.assert_ok(self.run_command(cli + ["doctor", "--non-interactive"]))
+
+    def test_zsh_update_preserves_lock_if_a_remote_fails(self):
+        lock = self.base / "plugins.lock"
+        original = "# plugins\none test/one " + "0" * 40 + " one.zsh\ntwo test/two " + "0" * 40 + " two.zsh\n"
+        lock.write_text(original)
+        self.stub("git", 'if [[ ${FAIL_SECOND:-0} == 1 && "$*" == *"/two.git"* ]]; then exit 128; fi; '
+                  + "printf '%s\\tHEAD\\n' " + "a" * 40)
+        command = ["python3", str(ROOT / "scripts/update-zsh-lock.py"), str(lock)]
+        self.env["FAIL_SECOND"] = "1"
+        self.assertNotEqual(self.run_command(command).returncode, 0)
+        self.assertEqual(lock.read_text(), original)
+        self.env["FAIL_SECOND"] = "0"
+        self.assert_ok(self.run_command(command))
+        self.assertEqual(lock.read_text(), original.replace("0" * 40, "a" * 40))
+
     @unittest.skipUnless(CHEZMOI and MISE, "Requires chezmoi and mise")
     def test_node_project_version_files_override_global_version(self):
         self.env.update(DOTFILES_PROFILE="dev", DOTFILES_MACHINE_TYPE="server", DOTFILES_SECRETS="off",

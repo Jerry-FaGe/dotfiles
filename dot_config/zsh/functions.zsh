@@ -15,7 +15,7 @@ if command -v yazi >/dev/null 2>&1; then
   }
 fi
 
-# 按仓库锁定版本安装/修复插件；更新版本需先修改 tools/zsh-plugins.lock。
+# 显式升级插件并记录新提交；普通启动和 dotfiles plugins 仍使用锁定版本。
 zsh-plugins-update() {
-  dotfiles plugins
+  dotfiles plugins --update "$@"
 }

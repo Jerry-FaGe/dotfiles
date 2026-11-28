@@ -115,3 +115,5 @@ aliases、历史设置、按键、shell options、completion 主配置、Starshi
 **后续修复进度**
 
 第一批已恢复 wget/tree、chezmoi/gh/tldr 补全和 Node 项目版本识别。验证：25 项行为测试及 ShellCheck 通过；在隔离 HOME 中实际安装补全并启动 zsh，五种专用补全均注册成功；实际 mise 验证 `.nvmrc` / `.node-version` 覆盖全局版本，移除项目文件后恢复全局版本。
+
+第二批已接上工具安装后的 mise 配置同步和 doctor 的配置漂移检查，增加 `plugins --update`、`editor --update` 并明确锁文件记录流程。Treesitter 在部署时检查并更新已有 parser，交互式 `:Lazy update` 保留原更新回调；Mason 安装成功后重触发 FileType。验证包括：模拟仓库版本更新后 doctor 检测旧配置并由 tools 修复；实际 lazy.nvim + 本地 Git 远端验证锁定安装保持旧提交、显式升级写入新提交；隔离完整 dev HOME 中实际修复过期 Lua parser 和缺失的 query revision 文件，验证 35 个插件、17 个 Mason 包、29 种 parser；故障注入仍返回非零退出码。

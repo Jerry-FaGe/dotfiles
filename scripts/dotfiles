@@ -21,13 +21,13 @@ fi
 COMMAND=${1:-bootstrap}
 [[ $# == 0 ]] || shift
 PROXY_URL='' PROXY_FILE='' AGE_KEY_FILE='' NO_PROXY_REQUESTED=0
-USER_ONLY=0 NON_INTERACTIVE=0 DRY_RUN=0 SET_SHELL=0 WITH_EDITOR=auto SKIP_PLUGINS=0
+USER_ONLY=0 NON_INTERACTIVE=0 DRY_RUN=0 SET_SHELL=0 WITH_EDITOR=auto SKIP_PLUGINS=0 UPDATE=0
 
 usage() {
   cat <<'EOF'
 Usage: dotfiles <bootstrap|tools|plugins|sync|doctor|shell|editor|lock> [options]
   bootstrap       Install system dependencies, tools, plugins and config; verify.
-  tools           Reconcile pinned CLI tools (no apt and no config changes).
+  tools           Install pinned CLI tools and sync their mise configuration (no apt).
   plugins         Prepare pinned zinit and plugins; zinit handles runtime loading.
   sync            Initialize preferences and apply configuration only.
   doctor          Check installed tools, dependencies and shell startup offline.
@@ -49,6 +49,7 @@ Options:
   --with-editor                     Install LazyVim and dependencies (default in dev).
   --skip-editor                     Skip editor preparation for this run.
   --skip-plugins                    Leave plugin installation for a later command.
+  --update                          With plugins/editor: update upstream versions and locks.
   --dry-run                         Print the plan; no downloads, writes or sudo.
   -h, --help
 EOF
@@ -72,6 +73,7 @@ while [[ $# -gt 0 ]]; do
     --dry-run) DRY_RUN=1; shift ;; --set-shell) SET_SHELL=1; shift ;;
     --with-editor) WITH_EDITOR=1; shift ;; --skip-editor) WITH_EDITOR=0; shift ;;
     --skip-plugins) SKIP_PLUGINS=1; shift ;;
+    --update) UPDATE=1; shift ;;
     -h|--help) usage; exit 0 ;; *) die "Unknown option: $1" ;;
   esac
 done
@@ -81,6 +83,7 @@ if [[ $WITH_EDITOR == auto ]]; then
   [[ $PROFILE != dev ]] || WITH_EDITOR=1
 fi
 case "$SECRETS" in off|age) ;; *) die 'Invalid secrets mode' ;; esac
+if [[ $UPDATE == 1 && $COMMAND != plugins && $COMMAND != editor ]]; then die '--update is for plugins or editor.'; fi
 [[ $(uname -s) == Linux && $(uname -m) == x86_64 ]] || die 'Currently supported: Debian/Ubuntu Linux x86_64, including WSL.'
 [[ -r /etc/os-release ]] || die 'Cannot determine Linux distribution'
 source /etc/os-release
@@ -222,9 +225,9 @@ sync_config() {
   [[ $NON_INTERACTIVE == 0 ]] || args+=(--no-tty)
   "$CHEZMOI_BIN" "${args[@]}" init --promptDefaults
   if [[ $NON_INTERACTIVE == 0 ]] && ( : </dev/tty ) 2>/dev/null; then
-    "$CHEZMOI_BIN" "${args[@]}" apply </dev/tty
+    "$CHEZMOI_BIN" "${args[@]}" apply --parent-dirs "$@" </dev/tty
   else
-    "$CHEZMOI_BIN" "${args[@]}" apply
+    "$CHEZMOI_BIN" "${args[@]}" apply --parent-dirs "$@"
   fi
 }
 
@@ -282,12 +285,17 @@ setup_editor() {
   require_command cc
   require_command make
   export DOTFILES_INSTALL_EDITOR=1 DOTFILES_EDITOR_SCRIPT="$ROOT/scripts/nvim-install.lua"
+  export DOTFILES_UPDATE_EDITOR="$UPDATE"
   local phase
   for phase in plugins mason parsers; do
     section "Installing editor $phase (15 minute timeout)"
     export DOTFILES_EDITOR_PHASE="$phase"
     profile_mise exec -- timeout 900 nvim --headless -c 'lua dofile(vim.env.DOTFILES_EDITOR_SCRIPT)'
   done
+  if [[ $UPDATE == 1 ]]; then
+    "$CHEZMOI_BIN" --source "$ROOT" add "$CONFIG_HOME/nvim/lazy-lock.json"
+    info 'Updated editor lockfile in the repository; review and commit the changes.'
+  fi
 }
 
 doctor() {
@@ -295,6 +303,13 @@ doctor() {
   local command failed=0
   section 'Checking installed tools'
   [[ -x $MISE_BIN ]] || die 'mise is missing.'
+  local config_status
+  if [[ ! -x $CHEZMOI_BIN ]] || ! config_status=$("$CHEZMOI_BIN" --source "$ROOT" --no-tty \
+      --override-data "{\"profile\":\"$PROFILE\"}" status "$CONFIG_HOME/mise/config.toml" "$CONFIG_HOME/mise/mise.lock"); then
+    printf '[fail] Cannot check active mise configuration; run dotfiles tools.\n' >&2; failed=1
+  elif [[ -n $config_status ]]; then
+    printf '[fail] Active mise configuration differs from the selected profile; run dotfiles tools.\n' >&2; failed=1
+  fi
   profile_mise lock --check --platform linux-x64 || failed=1
   profile_mise install --locked --dry-run-code || failed=1
   while IFS= read -r command; do
@@ -329,12 +344,25 @@ case "$COMMAND" in
     doctor
     [[ $SET_SHELL == 0 ]] || set_shell
     ;;
-  tools) install_tools ;;
-  plugins) install_plugins ;;
+  tools)
+    install_tools
+    sync_config "$CONFIG_HOME/mise" "$CONFIG_HOME/dotfiles/settings"
+    ;;
+  plugins)
+    if [[ $UPDATE == 1 ]]; then
+      STAGE='zsh version selection'
+      python3 "$ROOT/scripts/update-zsh-lock.py" "$ROOT/tools/zsh-plugins.lock"
+    fi
+    install_plugins
+    sync_config "$CONFIG_HOME/zsh/plugins.lock"
+    ;;
   sync) sync_config ;;
   doctor) doctor ;;
   shell) set_shell ;;
-  editor) setup_editor ;;
+  editor)
+    sync_config "$CONFIG_HOME/nvim"
+    setup_editor
+    ;;
   lock)
     python3 "$ROOT/scripts/generate-profiles.py"
     for PROFILE in minimal server dev; do

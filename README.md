@@ -123,12 +123,14 @@ chezmoi diff           # 配置预览
 chezmoi apply          # 只同步配置
 chezmoi update         # 拉取仓库并同步配置，不安装新工具版本
 
-dotfiles tools        # 安装/修复当前档位的锁定工具
+dotfiles tools        # 安装/修复锁定工具，并同步 mise 配置使版本生效
 dotfiles sync         # 更新本机选择并同步配置
-dotfiles plugins      # 安装/修复锁定的 zinit 和 zsh 插件
+dotfiles plugins      # 安装/修复锁定的 zinit 和 zsh 插件，并同步插件锁
+dotfiles plugins --update # 显式升级 zinit/插件，并更新仓库锁文件
 dotfiles doctor       # 检查工具、依赖和 shell 能否启动
 dotfiles shell        # 显式更改登录 shell
 dotfiles editor       # 重试/补齐 LazyVim 插件和开发工具
+dotfiles editor --update # 显式升级/新增编辑器插件，更新 parser 并记录锁文件
 ```
 
 这些命令支持相同的临时代理参数。GitHub 登录单独运行 `gh auth login`；公开下载与配置同步不以登录为前提。shell 不再自动导出 gh token。
@@ -139,13 +141,15 @@ dotfiles editor       # 重试/补齐 LazyVim 插件和开发工具
 
 zinit 和插件提交记录在 `tools/zsh-plugins.lock`，部署到标准的 `~/.local/share/zinit/zinit.git` 和 `~/.local/share/zinit/plugins`。安装命令提前准备仓库，随后由 zinit 加载和调度插件。存在已跟踪文件的本地修改时安装命令会停止；zinit 自身生成的元数据和字节码不阻塞重跑。
 
-Tab 补全在首个提示符前就绪；autosuggestions、历史搜索和高亮用 Turbo `wait'0a'` / `wait'0b'` 调度，Git 辅助插件延后加载。`zinit times` 可以查看各插件的加载耗时。延迟加载改善的是提示符就绪时间，总耗时仍取决于插件和机器，不能仅凭使用 zinit 就认定更快。普通启动不自动下载缺失插件；新增或升级插件时修改清单，运行 `dotfiles plugins` 和 `dotfiles sync`。
+Tab 补全在首个提示符前就绪；autosuggestions、历史搜索和高亮用 Turbo `wait'0a'` / `wait'0b'` 调度，Git 辅助插件延后加载。`zinit times` 可以查看各插件的加载耗时。延迟加载改善的是提示符就绪时间，总耗时仍取决于插件和机器，不能仅凭使用 zinit 就认定更快。普通启动不自动下载缺失插件。`dotfiles plugins` 安装清单里的提交并同步插件锁；`dotfiles plugins --update`（或 `zsh-plugins-update`）查询上游新提交、更新锁文件并安装。新增插件时在清单添加名称、仓库、提交和入口；运行命令后重新打开 zsh，审查并提交锁文件差异。
 
 dev 档默认安装完整 LazyVim，继续使用官方 LazyVim 配置和 lazy.nvim；没有自制编辑器框架。Neovim 使用 tar 包，无 AppImage/FUSE 依赖。编辑器准备分为插件、Mason 工具、Treesitter parser 三个阶段，每阶段限时 15 分钟，等待安装完成并检查结果；失败后可重跑安装命令或 `dotfiles editor`。Mason 清单包含本地配置和已启用语言 extras 所需的 LSP。
 
 只有显式传入 `--skip-editor` 时才跳过本次编辑器准备；此时如果尚未安装插件，Neovim 会进入基础界面并提示 `dotfiles editor`。minimal/server 档默认不安装编辑器。
 
-普通启动不自动安装缺失插件、LSP 或 parser，也不自动刷新 Mason 仓库。主动执行 `:MasonUpdate`、`:MasonInstall`、`:TSInstall` 等命令仍可安装；插件更新可使用 `:Lazy update`，审查更新后的 `lazy-lock.json` 后用 `chezmoi add ~/.config/nvim/lazy-lock.json` 记录。自动部署只读取锁文件，不改写它。
+普通启动不自动安装缺失插件、LSP 或 parser，也不自动刷新 Mason 仓库。主动执行 `:MasonUpdate`、`:MasonInstall`、`:TSInstall` 等命令仍可安装。`dotfiles editor` 先同步编辑器配置，再恢复锁定插件、补齐工具，并更新 parser 到当前插件要求的版本。新增语言/插件或升级时使用 `dotfiles editor --update`，成功后会把新的 `lazy-lock.json` 记录回仓库；普通部署只读取插件锁。
+
+用 `:LazyExtras` 增加语言后，先运行 `chezmoi add ~/.config/nvim/lazyvim.json` 记录选择，再执行 `dotfiles editor --update`。也可直接编辑仓库的 Lua 插件配置后执行该命令。继续使用 `:Lazy update` 时保留 LazyVim 原有的 parser 更新回调，完成后运行 `chezmoi add ~/.config/nvim/lazy-lock.json` 保存插件版本。Mason 包版本仍按其自身机制维护，`--update` 不强制重装已经存在的语言工具。
 
 CLI 版本及 zsh 插件提交固定；LazyVim 插件由 `lazy-lock.json` 固定。Mason 包和 Treesitter parser 有各自的上游安装机制，不应将本仓库理解成整个系统的逐字节复现。字体、终端图像支持、Docker daemon 和项目依赖也不由它安装。
 
@@ -164,6 +168,8 @@ dotfiles doctor
 `tools/catalog.json` 是 CLI 版本和档位的唯一手工清单。三个档位的清单由生成器输出，锁文件由固定版本的 mise 生成；锁文件包含 Linux x64 的下载地址和 SHA256。`scripts/bootstrap-versions.sh` 单独固定 chezmoi、mise 及它们的校验值。
 
 安装使用 `mise install --locked`。锁文件不等于离线安装：缓存缺失时仍要下载。Linux ARM、macOS、原生 Windows 需要额外平台锁和安装适配，目前入口会尽早拒绝不支持的平台。
+
+`dotfiles tools` 同步的范围是 mise 配置、mise 锁和本机选择；不会顺带覆盖其他 shell/编辑器配置。doctor 同时检查仓库清单与本机实际的 mise 配置，避免只确认“新版已下载”却仍选择旧版本。若更改了 apt 清单或需要应用整套仓库更新，运行 `bash install.sh`；它不会自动拉取或提交 Git 变更。
 
 ## 验证与结构
 
