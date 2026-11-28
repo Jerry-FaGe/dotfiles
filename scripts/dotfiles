@@ -20,13 +20,17 @@ if [[ -r $CONFIG_HOME/dotfiles/settings ]]; then
 fi
 COMMAND=${1:-bootstrap}
 [[ $# == 0 ]] || shift
-PROXY_URL='' PROXY_FILE='' AGE_KEY_FILE='' NO_PROXY_REQUESTED=0
+PROXY_URL='' PROXY_FILE='' AGE_KEY_FILE=${CHEZMOI_AGE_KEY_FILE:-} NO_PROXY_REQUESTED=0
+MACHINE_TYPE=${CHEZMOI_MACHINE_TYPE:-$MACHINE_TYPE}
+AGE_KEY_PATH=${CHEZMOI_AGE_KEY_PATH:-$AGE_KEY_PATH}
+[[ -z $AGE_KEY_FILE ]] || SECRETS=age
 USER_ONLY=0 NON_INTERACTIVE=0 DRY_RUN=0 SET_SHELL=0 WITH_EDITOR=auto SKIP_PLUGINS=0 UPDATE=0
 
 usage() {
   cat <<'EOF'
-Usage: dotfiles <bootstrap|tools|plugins|sync|doctor|shell|editor|lock> [options]
+Usage: dotfiles <bootstrap|init|tools|plugins|sync|doctor|shell|editor|lock> [options]
   bootstrap       Install system dependencies, tools, plugins and config; verify.
+  init            Install bootstrap binaries and save preferences; do not deploy config.
   tools           Install pinned CLI tools and sync their mise configuration (no apt).
   plugins         Prepare pinned zinit and plugins; zinit handles runtime loading.
   sync            Initialize preferences and apply configuration only.
@@ -49,13 +53,14 @@ Options:
   --with-editor                     Install LazyVim and dependencies (default in dev).
   --skip-editor                     Skip editor preparation for this run.
   --skip-plugins                    Leave plugin installation for a later command.
+  --no-apply                        With bootstrap: initialize only (same as init).
   --update                          With plugins/editor: update upstream versions and locks.
   --dry-run                         Print the plan; no downloads, writes or sudo.
   -h, --help
 EOF
 }
 
-case "$COMMAND" in -h|--help|help) usage; exit 0 ;; bootstrap|tools|plugins|sync|doctor|shell|editor|lock) ;; *) usage >&2; die "Unknown command: $COMMAND" ;; esac
+case "$COMMAND" in -h|--help|help) usage; exit 0 ;; bootstrap|init|tools|plugins|sync|doctor|shell|editor|lock) ;; *) usage >&2; die "Unknown command: $COMMAND" ;; esac
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --profile|--machine-type|--proxy|--proxy-file|--secrets|--age-key-file|--age-key-path)
@@ -74,6 +79,8 @@ while [[ $# -gt 0 ]]; do
     --with-editor) WITH_EDITOR=1; shift ;; --skip-editor) WITH_EDITOR=0; shift ;;
     --skip-plugins) SKIP_PLUGINS=1; shift ;;
     --update) UPDATE=1; shift ;;
+    --no-apply) [[ $COMMAND == bootstrap || $COMMAND == init ]] || die '--no-apply is for bootstrap.'; COMMAND=init; shift ;;
+    --one-shot) die '--one-shot is no longer supported: dotfiles commands require the source checkout. Use --no-apply to initialize only.' ;;
     -h|--help) usage; exit 0 ;; *) die "Unknown option: $1" ;;
   esac
 done
@@ -133,7 +140,7 @@ system_packages() {
       state=$(dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null || true)
       [[ $state == 'install ok installed' ]] || missing+=("$pkg")
     done < "$ROOT/tools/profiles/$PROFILE/packages.txt"
-    if [[ $MACHINE_TYPE == wsl && $PROFILE == dev ]]; then
+    if [[ $MACHINE_TYPE == wsl ]]; then
       [[ $(dpkg-query -W -f='${Status}' xclip 2>/dev/null || true) == 'install ok installed' ]] || missing+=(xclip)
     fi
     if [[ ${#missing[@]} -gt 0 ]]; then
@@ -218,7 +225,9 @@ sync_config() {
   STAGE='configuration'
   [[ -x $CHEZMOI_BIN ]] || die 'chezmoi is missing; run install.sh first.'
   require_command python3
-  prepare_identity
+  # Narrow public-config updates do not need to decrypt private files. An
+  # explicitly supplied identity is always validated before it is imported.
+  if [[ $# == 0 || -n $AGE_KEY_FILE ]]; then prepare_identity; fi
   section 'Applying configuration'
   export DOTFILES_PROFILE="$PROFILE" DOTFILES_MACHINE_TYPE="$MACHINE_TYPE" DOTFILES_SECRETS="$SECRETS" DOTFILES_AGE_KEY_PATH="$AGE_KEY_PATH"
   local args=(--source "$ROOT")
@@ -337,6 +346,20 @@ doctor() {
 }
 
 case "$COMMAND" in
+  init)
+    for command in curl sha256sum python3; do require_command "$command"; done
+    bootstrap_binaries
+    # Initializing public preferences needs no secret; importing a supplied key
+    # still uses the same validation as a real apply.
+    if [[ $SECRETS == age && ! -r ${AGE_KEY_FILE:-$AGE_KEY_PATH} ]]; then
+      info 'Age identity is pending; provide --age-key-file before applying encrypted config.'
+      export DOTFILES_PROFILE="$PROFILE" DOTFILES_MACHINE_TYPE="$MACHINE_TYPE" DOTFILES_SECRETS="$SECRETS" DOTFILES_AGE_KEY_PATH="$AGE_KEY_PATH"
+      "$CHEZMOI_BIN" --source "$ROOT" --no-tty init --promptDefaults
+      "$CHEZMOI_BIN" --source "$ROOT" --no-tty apply --parent-dirs "$CONFIG_HOME/dotfiles/settings"
+    else
+      sync_config "$CONFIG_HOME/dotfiles/settings"
+    fi
+    ;;
   bootstrap)
     system_packages; bootstrap_binaries; install_tools; sync_config
     [[ $SKIP_PLUGINS == 1 ]] || install_plugins

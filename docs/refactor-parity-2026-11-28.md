@@ -117,3 +117,9 @@ aliases、历史设置、按键、shell options、completion 主配置、Starshi
 第一批已恢复 wget/tree、chezmoi/gh/tldr 补全和 Node 项目版本识别。验证：25 项行为测试及 ShellCheck 通过；在隔离 HOME 中实际安装补全并启动 zsh，五种专用补全均注册成功；实际 mise 验证 `.nvmrc` / `.node-version` 覆盖全局版本，移除项目文件后恢复全局版本。
 
 第二批已接上工具安装后的 mise 配置同步和 doctor 的配置漂移检查，增加 `plugins --update`、`editor --update` 并明确锁文件记录流程。Treesitter 在部署时检查并更新已有 parser，交互式 `:Lazy update` 保留原更新回调；Mason 安装成功后重触发 FileType。验证包括：模拟仓库版本更新后 doctor 检测旧配置并由 tools 修复；实际 lazy.nvim + 本地 Git 远端验证锁定安装保持旧提交、显式升级写入新提交；隔离完整 dev HOME 中实际修复过期 Lua parser 和缺失的 query revision 文件，验证 35 个插件、17 个 Mason 包、29 种 parser；故障注入仍返回非零退出码。
+
+第三批恢复旧私密代理配置的网卡/NAT 本机识别（查询有超时，显式 URL 优先）、脱敏代理状态和开关语义、zoxide 初始化缓存、fzf-tab 两项预览设置、WSL 各档位 xclip、`--no-apply` 及旧 CHEZMOI_* 入口变量。新增回归验证代理地址精确匹配、NAT 分支、显式 URL 不被改写、状态不泄露认证、缓存命中及旧时间戳下的版本路径切换、仅初始化时不部署用户配置。
+
+保留的设计选择：`--one-shot` 仍移除，调用时在下载前明确报错，因为现在的 dotfiles 命令需要持久仓库；密钥交互仍只接收文件路径；默认 shell、GitHub 登录和 token 导出保持显式；私密配置默认关闭；CLI 安装位置由 mise 管理；普通启动不下载插件和项目运行时。以上不是未完成的修复。未承诺恢复 fast-syntax-highlighting 的强制主题赋值或旧 PATH 覆盖顺序。
+
+三批修复完成后的验证：32 项测试（包括实际 mise 和 lazy.nvim 的可选集成测试）及 ShellCheck 全部通过；另在隔离 HOME 中验证了真实 `--no-apply` 初始化。日常 WSL 配置没有部署本次改动，也没有再次声称执行了完整的干净容器安装；新机容器记录对应前面的重构检查点，后续验证着重覆盖新增兼容和维护路径。

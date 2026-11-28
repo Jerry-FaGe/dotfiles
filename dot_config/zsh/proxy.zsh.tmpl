@@ -1,5 +1,20 @@
 # Explicit URL > local private file > optional age config > WSL autodetection.
 # No network calls are made until proxy-on is explicitly invoked.
+_dotfiles_proxy_host_is_local() {
+  local host=$1 address public
+  [[ "$host" == localhost || "$host" == 127.0.0.1 || "$host" == ::1 ]] && return 0
+  while read -r address; do
+    [[ "$address" != "$host" ]] || return 0
+  done < <(ip -o addr show 2>/dev/null | awk '{split($4, value, "/"); print value[1]}')
+  # Cloud NAT: the public address may not appear on an interface. Keep this
+  # optional lookup bounded; an explicit local URL needs no DNS request.
+  if (( ${+commands[dig]} )) && [[ "$host" == <->.<->.<->.<-> ]]; then
+    public=$(timeout 3 dig +time=1 +tries=1 +short myip.opendns.com @resolver1.opendns.com 2>/dev/null)
+    [[ -n "$public" && "$public" == "$host" ]] && return 0
+  fi
+  return 1
+}
+
 proxy-on() {
   local proxy_url="${1:-}" cfg="${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/proxy"
   if [[ -z "$proxy_url" && -r "$cfg" ]]; then
@@ -7,10 +22,17 @@ proxy-on() {
   fi
 {{ if eq .secrets "age" }}
   if [[ -z "$proxy_url" && -r "$HOME/.config/zsh/proxy.private.zsh" ]]; then
-    local PROXY_URL= PROXY_SERVER_IP= PROXY_PORT=7897
+    local PROXY_URL= PROXY_SERVER_IP= PROXY_PORT=7897 PROXY_SERVER_LOCAL=0
     source "$HOME/.config/zsh/proxy.private.zsh"
     if [[ -n "$PROXY_URL" ]]; then proxy_url="$PROXY_URL"
-    elif [[ -n "$PROXY_SERVER_IP" ]]; then proxy_url="http://${PROXY_SERVER_IP}:${PROXY_PORT}"; fi
+    elif [[ -n "$PROXY_SERVER_IP" ]]; then
+      local host="$PROXY_SERVER_IP"
+      if [[ "$PROXY_SERVER_LOCAL" == 1 ]] || _dotfiles_proxy_host_is_local "$host"; then
+        host=127.0.0.1
+      fi
+      [[ "$host" != *:* ]] || host="[$host]"
+      proxy_url="http://${host}:${PROXY_PORT}"
+    fi
   fi
 {{ end }}
 {{ if eq .machine_type "wsl" }}
@@ -40,16 +62,31 @@ proxy-on() {
   print 'Proxy enabled'
 }
 proxy-off() {
-  unset http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY
+  unset http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY no_proxy NO_PROXY
   print 'Proxy disabled'
 }
 proxy-status() {
-  if [[ -n "${https_proxy:-${HTTPS_PROXY:-${all_proxy:-}}}" ]]; then
-    print 'Proxy enabled (URL hidden)'
-  else
-    print 'Proxy disabled'
-  fi
+  local key value authority
+  for key in http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY; do
+    value=${(P)key}
+    if [[ -n "$value" ]]; then
+      authority=${value#*://}
+      authority=${authority%%/*}
+      authority=${authority##*@}
+      authority=${authority%%\?*}
+      authority=${authority%%\#*}
+      print -r -- "$key=${value%%://*}://$authority (credentials/path hidden)"
+    else
+      print -r -- "$key=<unset>"
+    fi
+  done
+  print -r -- "no_proxy=${no_proxy:-${NO_PROXY:-<unset>}}"
 }
 _proxy_startup_notice() {
-  [[ "${ZSH_PROXY_NOTICE:-0}" != 1 ]] || proxy-status
+  [[ "${ZSH_PROXY_NOTICE:-1}" == 1 ]] || return 0
+  if [[ -n "${http_proxy:-}${https_proxy:-}${all_proxy:-}${HTTP_PROXY:-}${HTTPS_PROXY:-}${ALL_PROXY:-}" ]]; then
+    print '[proxy] enabled (proxy-status for details)'
+  else
+    print '[proxy] disabled (use proxy-on to enable)'
+  fi
 }

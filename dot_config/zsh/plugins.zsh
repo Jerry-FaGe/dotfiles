@@ -6,8 +6,9 @@ zstyle ':fzf-tab:*' switch-group '<' '>'
 zstyle ':fzf-tab:complete:cd:*' fzf-preview 'eza --all --icons=always --group-directories-first $realpath'
 zstyle ':fzf-tab:complete:__zoxide_z:*' fzf-preview 'eza --all --icons=always --group-directories-first $realpath'
 zstyle ':fzf-tab:complete:(rm|trash):*' fzf-preview 'ls -lh $word 2>/dev/null'
-zstyle ':fzf-tab:complete:(vim|nvim|vi):*' fzf-preview 'bat --color=always --style=numbers --line-range=:500 $word 2>/dev/null'
+zstyle ':fzf-tab:complete:(vim|nvim|vi):*' fzf-preview 'bat --color=always --style=numbers --line-range=:500 $word 2>/dev/null || command cat -- $word 2>/dev/null'
 zstyle ':fzf-tab:complete:tldr:*' fzf-preview 'tldr $word --color=always 2>/dev/null'
+zstyle ':fzf-tab:complete:tldr:*' fzf-flags --height=60% --layout=reverse --border --info=inline-right --preview-window=right,70%
 ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='fg=8'
 HISTORY_SUBSTRING_SEARCH_ENSURE_UNIQUE=1
 YSU_MESSAGE_POSITION=after
@@ -42,4 +43,19 @@ if (( ${+functions[zinit]} )); then
     zinit light "$repo"
   done < "$HOME/.config/zsh/plugins.lock"
 fi
-if (( ${+commands[zoxide]} )); then eval "$(zoxide init zsh)"; fi
+if (( ${+commands[zoxide]} )); then
+  local cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/zsh"
+  local cache="$cache_dir/zoxide.zsh" binary="${commands[zoxide]}" temporary
+  mkdir -p "$cache_dir"
+  # Cache the executable path too: mise versions may have older timestamps.
+  if [[ ! -s "$cache" || ! -r "$cache.path" || "$(<"$cache.path")" != "$binary" || "$binary" -nt "$cache" ]]; then
+    temporary=$(mktemp "$cache_dir/.zoxide.XXXXXX")
+    if zoxide init zsh > "$temporary" && [[ -s "$temporary" ]]; then
+      mv -- "$temporary" "$cache"
+      print -r -- "$binary" > "$cache.path"
+    else
+      rm -f -- "$temporary"
+    fi
+  fi
+  [[ ! -s "$cache" ]] || source "$cache"
+fi

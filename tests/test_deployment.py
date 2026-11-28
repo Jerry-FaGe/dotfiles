@@ -91,6 +91,31 @@ class DeploymentTests(unittest.TestCase):
         self.assert_ok(result)
         self.assertIn("profile=server", result.stdout)
 
+    def test_legacy_environment_and_explicit_arguments(self):
+        self.env.update(CHEZMOI_MACHINE_TYPE="desktop", CHEZMOI_AGE_KEY_PATH="/tmp/test-key")
+        result = self.run_cli("bootstrap", "--dry-run")
+        self.assert_ok(result)
+        self.assertIn("machine=desktop", result.stdout)
+        result = self.run_cli("bootstrap", "--dry-run", "--machine-type", "wsl")
+        self.assert_ok(result)
+        self.assertIn("machine=wsl", result.stdout)
+
+    @unittest.skipUnless(CHEZMOI, "Requires chezmoi")
+    def test_no_apply_initializes_only_and_allows_pending_identity(self):
+        bindir = self.home / ".local/bin"
+        bindir.mkdir(parents=True)
+        (bindir / "chezmoi").symlink_to(CHEZMOI)
+        (bindir / "mise").symlink_to(self.stub("mise", 'echo WRONG_MISE >> "$CALL_LOG"; exit 99'))
+        self.stub("sha256sum", "exit 0")
+        for command in ("sudo", "apt-get", "curl"):
+            self.stub(command, 'echo WRONG_INSTALL >> "$CALL_LOG"; exit 99')
+        self.assert_ok(self.run_command(["bash", "install.sh", "--no-apply", "--secrets", "age", "--non-interactive"]))
+        self.assertTrue((self.home / ".config/chezmoi/chezmoi.toml").exists())
+        self.assertIn("secrets=age", (self.home / ".config/dotfiles/settings").read_text())
+        for name in (".zshrc", ".config/nvim", ".config/mise"):
+            self.assertFalse((self.home / name).exists())
+        self.assertFalse(self.log.exists())
+
     def test_noninteractive_sudo_failure_is_not_success(self):
         self.stub("id", "echo 1000")
         self.stub("sudo", 'echo sudo >> "$CALL_LOG"; exit 1')
@@ -330,6 +355,54 @@ class DeploymentTests(unittest.TestCase):
         self.run_command(["zsh", "-ic", "proxy-on"])
         self.assertFalse(self.log.exists())
         self.assertTrue(private.exists())
+
+    @unittest.skipUnless(CHEZMOI, "Requires chezmoi")
+    def test_proxy_detects_local_and_nat_hosts_but_preserves_explicit_url(self):
+        template = (ROOT / "dot_config/zsh/proxy.zsh.tmpl").read_text()
+        result = self.chezmoi("--override-data", json.dumps({"machine_type": "server", "secrets": "age"}),
+                              "execute-template", template)
+        self.assert_ok(result)
+        rendered = self.base / "proxy.zsh"
+        rendered.write_text(result.stdout)
+        self.env["PROXY_SCRIPT"] = str(rendered)
+        self.stub("ip", 'echo "2: eth0 inet 192.0.2.10/24 scope global eth0"')
+        self.stub("dig", 'echo dig >> "$CALL_LOG"; echo 198.51.100.20')
+        private = self.home / ".config/zsh/proxy.private.zsh"
+        private.parent.mkdir(parents=True)
+        for host, expected in (("192.0.2.10", "127.0.0.1"), ("198.51.100.20", "127.0.0.1"),
+                               ("203.0.113.30", "203.0.113.30")):
+            private.write_text(f"PROXY_SERVER_IP={host}\nPROXY_PORT=7897\n")
+            result = self.run_command(["zsh", "-fc", 'source "$PROXY_SCRIPT"; proxy-on; print -r -- "$https_proxy"'])
+            self.assert_ok(result)
+            self.assertIn(f"http://{expected}:7897", result.stdout)
+        self.log.unlink()
+        result = self.run_command(["zsh", "-fc", 'source "$PROXY_SCRIPT"; proxy-on http://192.0.2.10:8888; print -r -- "$https_proxy"'])
+        self.assert_ok(result)
+        self.assertIn("http://192.0.2.10:8888", result.stdout)
+        self.assertFalse(self.log.exists())
+        self.env["TEST_PROXY_URL"] = "http://fixture-user:fixture-value@localhost:7897/secret-path"
+        result = self.run_command(["zsh", "-fc", 'source "$PROXY_SCRIPT"; '
+                                   'proxy-on "$TEST_PROXY_URL"; '
+                                   'proxy-status; proxy-off; test -z "${https_proxy:-}${NO_PROXY:-}"'])
+        self.assert_ok(result)
+        self.assertIn("localhost:7897", result.stdout)
+        for hidden in ("fixture-user", "fixture-value", "secret-path"):
+            self.assertNotIn(hidden, result.stdout)
+
+    def test_zoxide_cache_reuses_output_and_invalidates_on_path_change(self):
+        self.stub("zoxide", 'echo generated >> "$CALL_LOG"; echo "typeset -g ZOXIDE_FIXTURE=loaded"')
+        self.env["PLUGIN_SCRIPT"] = str(ROOT / "dot_config/zsh/plugins.zsh")
+        command = ["zsh", "-fc", 'source "$PLUGIN_SCRIPT"; test "$ZOXIDE_FIXTURE" = loaded']
+        self.assert_ok(self.run_command(command))
+        self.assert_ok(self.run_command(command))
+        self.assertEqual(self.log.read_text().splitlines(), ["generated"])
+        alternate = self.base / "new-bin"
+        alternate.mkdir()
+        shutil.copy2(self.bin / "zoxide", alternate / "zoxide")
+        os.utime(alternate / "zoxide", (1, 1))
+        self.env["PATH"] = str(alternate) + ":" + self.env["PATH"]
+        self.assert_ok(self.run_command(command))
+        self.assertEqual(self.log.read_text().splitlines(), ["generated", "generated"])
 
     @unittest.skipUnless(CHEZMOI, "Requires chezmoi")
     def test_command_wrapper_handles_spaces_and_quotes_in_source(self):
