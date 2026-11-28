@@ -73,11 +73,13 @@ proxy-off
 
 | 档位 | 内容 |
 | --- | --- |
-| `minimal` | zsh/tmux、fzf、rg、fd、bat、eza、Starship、zoxide |
+| `minimal` | zsh/tmux、wget/tree、fzf、rg、fd、bat、eza、Starship、zoxide |
 | `server` | minimal + gh、Yazi、lazygit、fastfetch、tldr、age 和系统监控工具 |
 | `dev`（默认） | server + Neovim/LazyVim、Node/npm、uv、lazydocker、tree-sitter 和编译依赖 |
 
 平台类型 `wsl/server/desktop` 自动检测，也可用 `--machine-type` 指定；平台与工具档位独立。选择保存到本机配置，后续命令复用。
+
+Node 保留 `.nvmrc` / `.node-version` 项目版本识别；进入目录时由 mise 选择已安装版本，缺失版本需显式运行 `mise install`。部署会准备 chezmoi、gh、tldr、uv/uvx 的 zsh 补全（按档位），其中 tldr 的补全资产也校验 SHA256。
 
 ```bash
 bash install.sh --profile server --machine-type server

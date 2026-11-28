@@ -5,7 +5,7 @@
     "dev": ["minimal", "server", "dev"]
   },
   "apt": {
-    "minimal": ["ca-certificates", "curl", "git", "python3", "tar", "gzip", "unzip", "zsh", "tmux", "util-linux", "iproute2"],
+    "minimal": ["ca-certificates", "curl", "wget", "tree", "git", "python3", "tar", "gzip", "unzip", "zsh", "tmux", "util-linux", "iproute2"],
     "server": ["jq", "ncdu", "htop", "btop", "iotop"],
     "dev": ["build-essential", "pkg-config"]
   },
@@ -21,7 +21,13 @@
     "aqua:sxyazi/yazi": {"version": "26.5.6", "group": "server", "bin": "yazi"},
     "aqua:jesseduffield/lazygit": {"version": "0.61.1", "group": "server", "bin": "lazygit"},
     "aqua:fastfetch-cli/fastfetch": {"version": "2.62.1", "group": "server", "bin": "fastfetch"},
-    "aqua:tealdeer-rs/tealdeer": {"version": "1.8.1", "group": "server", "bin": "tldr"},
+    "aqua:tealdeer-rs/tealdeer": {
+      "version": "1.8.1", "group": "server", "bin": "tldr",
+      "zsh_completion": {
+        "url": "https://github.com/tealdeer-rs/tealdeer/releases/download/v{version}/completions_zsh",
+        "sha256": "8b2d55757af91c3fa594c0f2fe57eebf0db48e13451430319ea6d093b65e6889"
+      }
+    },
     "aqua:FiloSottile/age": {"version": "1.2.0", "group": "server", "bin": "age"},
     "aqua:neovim/neovim": {"version": "0.12.2", "group": "dev", "bin": "nvim"},
     "aqua:astral-sh/uv": {"version": "0.13.10", "group": "dev", "bin": "uv"},

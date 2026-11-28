@@ -52,6 +52,19 @@ download_verified() {
   mv -- "$partial" "$target"
 }
 
+generate_completion() {
+  local target=$1 temporary
+  shift
+  mkdir -p "$(dirname "$target")"
+  temporary=$(mktemp "${target}.XXXXXX")
+  if ! "$@" > "$temporary" || [[ ! -s $temporary ]]; then
+    rm -f -- "$temporary"
+    die "Could not generate completion: $(basename "$target")"
+  fi
+  chmod 644 "$temporary"
+  mv -- "$temporary" "$target"
+}
+
 ensure_sudo() {
   [[ $(id -u) == 0 ]] && return 0
   require_command sudo

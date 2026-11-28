@@ -11,6 +11,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 CHEZMOI = os.environ.get("CHEZMOI_TEST_BIN") or shutil.which("chezmoi")
+MISE = os.environ.get("MISE_TEST_BIN") or shutil.which("mise")
 
 
 class DeploymentTests(unittest.TestCase):
@@ -174,8 +175,39 @@ class DeploymentTests(unittest.TestCase):
 
     def test_tools_can_retry_after_failure(self):
         self.stub("mise", '[[ "$*" == *trust* ]] && exit 0; if [[ ! -f "$CALL_LOG" ]]; then touch "$CALL_LOG"; exit 1; fi; exit 0')
+        self.stub("chezmoi", 'echo "#compdef chezmoi"')
         self.assertNotEqual(self.run_cli("tools", "--profile", "minimal", "--non-interactive").returncode, 0)
         self.assert_ok(self.run_cli("tools", "--profile", "minimal", "--non-interactive"))
+
+    def test_failed_completion_preserves_previous_file(self):
+        target = self.home / "_example"
+        target.write_text("old completion")
+        self.env["COMPLETION_TARGET"] = str(target)
+        for command in ("false", "true"):
+            result = self.library('generate_completion "$COMPLETION_TARGET" ' + command)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(target.read_text(), "old completion")
+
+    @unittest.skipUnless(CHEZMOI and MISE, "Requires chezmoi and mise")
+    def test_node_project_version_files_override_global_version(self):
+        self.env.update(DOTFILES_PROFILE="dev", DOTFILES_MACHINE_TYPE="server", DOTFILES_SECRETS="off",
+                        MISE_OFFLINE="1", MISE_AUTO_INSTALL="0",
+                        MISE_SYSTEM_CONFIG_FILE=str(ROOT / "tools/empty.toml"))
+        self.assert_ok(self.chezmoi("init", "--promptDefaults"))
+        self.assert_ok(self.chezmoi("apply"))
+        global_version = json.loads((ROOT / "tools/catalog.json").read_text())["tools"]["node"]["version"]
+        for filename, version in ((".nvmrc", "20.0.0"), (".node-version", "22.0.0")):
+            project = self.home / filename[1:]
+            project.mkdir()
+            path = project / filename
+            path.write_text(version + "\n")
+            result = self.run_command([MISE, "current", "node"], cwd=project)
+            self.assert_ok(result)
+            self.assertEqual(result.stdout.strip(), version)
+            path.unlink()
+            result = self.run_command([MISE, "current", "node"], cwd=project)
+            self.assert_ok(result)
+            self.assertEqual(result.stdout.strip(), global_version)
 
     def test_invalid_new_key_preserves_old_key(self):
         self.stub("chezmoi", "exit 1")

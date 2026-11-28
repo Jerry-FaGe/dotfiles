@@ -1,5 +1,7 @@
 ca-certificates
 curl
+wget
+tree
 git
 python3
 tar

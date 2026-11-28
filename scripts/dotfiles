@@ -163,15 +163,20 @@ install_tools() {
   section 'Reconciling locked CLI versions'
   profile_mise trust "$ROOT/tools/profiles/$PROFILE/mise.toml"
   profile_mise install --locked
+  [[ -x $CHEZMOI_BIN ]] || die 'chezmoi is missing; run install.sh first.'
+  local completions="$DATA_HOME/zsh/site-functions" name url checksum
+  generate_completion "$completions/_chezmoi" "$CHEZMOI_BIN" completion zsh
+  if [[ $PROFILE != minimal ]]; then
+    generate_completion "$completions/_gh" profile_mise exec -- timeout 15 gh completion -s zsh
+  fi
+  while IFS=$'\t' read -r name url checksum; do
+    [[ -n $name ]] || continue
+    download_verified "$url" "$checksum" "$completions/$name"
+    chmod 644 "$completions/$name"
+  done < "$ROOT/tools/profiles/$PROFILE/completion-downloads.tsv"
   if [[ $PROFILE == dev ]]; then
-    local completions="$DATA_HOME/zsh/site-functions" temporary
-    mkdir -p "$completions"
-    temporary=$(mktemp "$completions/.uv.XXXXXX")
-    profile_mise exec -- timeout 15 uv generate-shell-completion zsh > "$temporary"
-    mv -- "$temporary" "$completions/_uv"
-    temporary=$(mktemp "$completions/.uvx.XXXXXX")
-    profile_mise exec -- timeout 15 uvx --generate-shell-completion zsh > "$temporary"
-    mv -- "$temporary" "$completions/_uvx"
+    generate_completion "$completions/_uv" profile_mise exec -- timeout 15 uv generate-shell-completion zsh
+    generate_completion "$completions/_uvx" profile_mise exec -- timeout 15 uvx --generate-shell-completion zsh
   fi
 }
 

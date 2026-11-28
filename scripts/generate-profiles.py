@@ -19,6 +19,11 @@ def generate(check=False):
             + "".join(f'{json.dumps(name)} = {json.dumps(item["version"])}\n' for name, item in tools.items()),
             "packages.txt": "\n".join(packages) + "\n",
             "commands.txt": "\n".join(item["bin"] for item in tools.values()) + "\n",
+            "completion-downloads.tsv": "".join(
+                f'_{item["bin"]}\t{item["zsh_completion"]["url"].format(version=item["version"])}'
+                f'\t{item["zsh_completion"]["sha256"]}\n'
+                for item in tools.values() if "zsh_completion" in item
+            ),
         }
         for name, contents in files.items():
             path = directory / name
