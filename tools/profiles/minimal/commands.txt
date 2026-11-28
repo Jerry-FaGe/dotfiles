@@ -1,0 +1,7 @@
+fzf
+rg
+bat
+fd
+eza
+starship
+zoxide

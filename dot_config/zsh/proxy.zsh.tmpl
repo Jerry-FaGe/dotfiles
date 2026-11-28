@@ -1,93 +1,55 @@
-#######################################################
-# 代理管理
-#######################################################
-
-{{- if eq .machine_type "wsl" }}
-
-# WSL：走 Windows 宿主代理
-
+# Explicit URL > local private file > optional age config > WSL autodetection.
+# No network calls are made until proxy-on is explicitly invoked.
 proxy-on() {
-  local gw port proxy_url
-
-  gw=$(awk '/^nameserver[[:space:]]+/ { print $2; exit }' /etc/resolv.conf 2>/dev/null)
-  if [[ -z "$gw" ]]; then
-    print 'Proxy On failed: unable to detect Windows gateway' >&2
-    return 1
+  local proxy_url="${1:-}" cfg="${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/proxy"
+  if [[ -z "$proxy_url" && -r "$cfg" ]]; then
+    IFS= read -r proxy_url < "$cfg"
   fi
-
-  for port in 7897 7890 7891; do
-    if command -v nc >/dev/null 2>&1 && nc -z -w 1 "$gw" "$port" >/dev/null 2>&1; then
-      proxy_url="http://$gw:$port"
-      export http_proxy="$proxy_url" https_proxy="$proxy_url" all_proxy="$proxy_url"
-      export HTTP_PROXY="$proxy_url" HTTPS_PROXY="$proxy_url" ALL_PROXY="$proxy_url"
-      export NO_PROXY="localhost,127.0.0.1,::1,.local" no_proxy="$NO_PROXY"
-      print "Proxy On: $proxy_url"
-      return 0
-    fi
-  done
-
-  proxy_url="http://$gw:7897"
+{{ if eq .secrets "age" }}
+  if [[ -z "$proxy_url" && -r "$HOME/.config/zsh/proxy.private.zsh" ]]; then
+    local PROXY_URL= PROXY_SERVER_IP= PROXY_PORT=7897
+    source "$HOME/.config/zsh/proxy.private.zsh"
+    if [[ -n "$PROXY_URL" ]]; then proxy_url="$PROXY_URL"
+    elif [[ -n "$PROXY_SERVER_IP" ]]; then proxy_url="http://${PROXY_SERVER_IP}:${PROXY_PORT}"; fi
+  fi
+{{ end }}
+{{ if eq .machine_type "wsl" }}
+  if [[ -z "$proxy_url" ]]; then
+    local candidate port gateway
+    local -a candidates=(127.0.0.1)
+    gateway=$(ip -4 route show default 2>/dev/null | awk 'NR==1 {print $3}')
+    [[ -z "$gateway" ]] || candidates+=("$gateway")
+    for candidate in $candidates; do
+      for port in 7897 7890 7891; do
+        if timeout 1 bash -c 'exec 3<>/dev/tcp/$1/$2' proxy-test "$candidate" "$port" 2>/dev/null; then
+          proxy_url="http://${candidate}:${port}"
+          break 2
+        fi
+      done
+    done
+  fi
+{{ end }}
+  case "$proxy_url" in
+    http://*|https://*) ;;
+    *) print 'No usable proxy. Use: proxy-on http://HOST:PORT' >&2; return 1 ;;
+  esac
   export http_proxy="$proxy_url" https_proxy="$proxy_url" all_proxy="$proxy_url"
   export HTTP_PROXY="$proxy_url" HTTPS_PROXY="$proxy_url" ALL_PROXY="$proxy_url"
-  export NO_PROXY="localhost,127.0.0.1,::1,.local" no_proxy="$NO_PROXY"
-  print "Proxy On: $proxy_url (port auto-detect failed, using default 7897)"
+  export no_proxy="${no_proxy:-${NO_PROXY:-localhost,127.0.0.1,::1,.local}}"
+  export NO_PROXY="$no_proxy"
+  print 'Proxy enabled'
 }
-
-{{- else }}
-
-# 正常 Linux：从加密下发的 zsh 私有配置读取代理信息
-
-proxy-on() {
-  local cfg="$HOME/.config/zsh/proxy.private.zsh" proxy_url
-
-  if [[ ! -f "$cfg" ]]; then
-    print 'Proxy On failed: ~/.config/zsh/proxy.private.zsh not found' >&2
-    return 1
-  fi
-
-  source "$cfg"
-
-  if [[ -z "${PROXY_SERVER_IP:-}" ]]; then
-    print 'Proxy On failed: no PROXY_SERVER_IP in config' >&2
-    return 1
-  fi
-
-  # 判断代理是否在本机运行。
-  # 1. 先查网卡 IP（适用于非 NAT 环境）
-  # 2. 再查公网 IP（适用于云服务器 NAT 环境）
-  if ip addr show 2>/dev/null | grep -q "$PROXY_SERVER_IP"; then
-    proxy_url="http://127.0.0.1:${PROXY_PORT:-7897}"
-  elif command -v dig >/dev/null 2>&1 && \
-       [[ "$(dig +short myip.opendns.com @resolver1.opendns.com 2>/dev/null)" == "$PROXY_SERVER_IP" ]]; then
-    proxy_url="http://127.0.0.1:${PROXY_PORT:-7897}"
-  else
-    proxy_url="http://${PROXY_SERVER_IP}:${PROXY_PORT:-7897}"
-  fi
-
-  export http_proxy="$proxy_url" https_proxy="$proxy_url" all_proxy="$proxy_url"
-  export HTTP_PROXY="$proxy_url" HTTPS_PROXY="$proxy_url" ALL_PROXY="$proxy_url"
-  export NO_PROXY="localhost,127.0.0.1,::1,.local" no_proxy="$NO_PROXY"
-  print "Proxy On: $proxy_url"
-}
-
-{{- end }}
-
 proxy-off() {
-  unset http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY NO_PROXY no_proxy
-  print 'Proxy Off'
+  unset http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY
+  print 'Proxy disabled'
 }
-
 proxy-status() {
-  print "http_proxy=${http_proxy:-<unset>}"
-  print "https_proxy=${https_proxy:-<unset>}"
-  print "all_proxy=${all_proxy:-<unset>}"
-  print "no_proxy=${no_proxy:-<unset>}"
-}
-
-_proxy_startup_notice() {
-  if [[ -n "${http_proxy:-}${https_proxy:-}${all_proxy:-}" ]]; then
-    print -P "%F{6}[proxy]%f 已启用: ${http_proxy:-${https_proxy:-${all_proxy:-<unknown>}}}"
+  if [[ -n "${https_proxy:-${HTTPS_PROXY:-${all_proxy:-}}}" ]]; then
+    print 'Proxy enabled (URL hidden)'
   else
-    print -P "%F{8}[proxy]%f 未启用（可用 proxy-on / proxy-off / proxy-status）"
+    print 'Proxy disabled'
   fi
+}
+_proxy_startup_notice() {
+  [[ "${ZSH_PROXY_NOTICE:-0}" != 1 ]] || proxy-status
 }

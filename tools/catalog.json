@@ -1,0 +1,32 @@
+{
+  "profiles": {
+    "minimal": ["minimal"],
+    "server": ["minimal", "server"],
+    "dev": ["minimal", "server", "dev"]
+  },
+  "apt": {
+    "minimal": ["ca-certificates", "curl", "git", "python3", "tar", "gzip", "unzip", "zsh", "tmux", "util-linux", "iproute2"],
+    "server": ["jq", "ncdu", "htop", "btop", "iotop"],
+    "dev": ["build-essential", "pkg-config"]
+  },
+  "tools": {
+    "aqua:junegunn/fzf": {"version": "0.72.0", "group": "minimal", "bin": "fzf"},
+    "aqua:BurntSushi/ripgrep": {"version": "15.1.0", "group": "minimal", "bin": "rg"},
+    "aqua:sharkdp/bat": {"version": "0.26.1", "group": "minimal", "bin": "bat"},
+    "aqua:sharkdp/fd": {"version": "10.4.2", "group": "minimal", "bin": "fd"},
+    "aqua:eza-community/eza": {"version": "0.23.4", "group": "minimal", "bin": "eza"},
+    "aqua:starship/starship": {"version": "1.27.0", "group": "minimal", "bin": "starship"},
+    "aqua:ajeetdsouza/zoxide": {"version": "0.10.0", "group": "minimal", "bin": "zoxide"},
+    "aqua:cli/cli": {"version": "2.106.0", "group": "server", "bin": "gh"},
+    "aqua:sxyazi/yazi": {"version": "26.5.6", "group": "server", "bin": "yazi"},
+    "aqua:jesseduffield/lazygit": {"version": "0.61.1", "group": "server", "bin": "lazygit"},
+    "aqua:fastfetch-cli/fastfetch": {"version": "2.62.1", "group": "server", "bin": "fastfetch"},
+    "aqua:tealdeer-rs/tealdeer": {"version": "1.8.1", "group": "server", "bin": "tldr"},
+    "aqua:FiloSottile/age": {"version": "1.2.0", "group": "server", "bin": "age"},
+    "aqua:neovim/neovim": {"version": "0.12.2", "group": "dev", "bin": "nvim"},
+    "aqua:astral-sh/uv": {"version": "0.13.10", "group": "dev", "bin": "uv"},
+    "aqua:jesseduffield/lazydocker": {"version": "0.25.2", "group": "dev", "bin": "lazydocker"},
+    "node": {"version": "24.22.3", "group": "dev", "bin": "node"},
+    "aqua:tree-sitter/tree-sitter": {"version": "0.26.1", "group": "dev", "bin": "tree-sitter"}
+  }
+}

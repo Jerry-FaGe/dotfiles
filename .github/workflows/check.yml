@@ -1,0 +1,38 @@
+name: dotfiles checks
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [ubuntu:24.04, debian:bookworm-slim]
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    steps:
+      - name: Prepare checkout prerequisites
+        run: apt-get update && apt-get install -y git curl ca-certificates
+      - uses: actions/checkout@v4
+      - name: Install minimal environment twice
+        env:
+          TERM: xterm-256color
+        run: |
+          bash install.sh --profile minimal --machine-type server --non-interactive
+          bash install.sh --profile minimal --machine-type server --non-interactive
+      - name: Run isolated regression tests
+        run: |
+          apt-get install -y shellcheck
+          export PATH="$HOME/.local/bin:$PATH"
+          bash check.sh
+      - name: Validate all lockfiles offline
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          for profile in minimal server dev; do
+            MISE_GLOBAL_CONFIG_FILE="$PWD/tools/empty.toml" \
+            MISE_SYSTEM_CONFIG_FILE="$PWD/tools/empty.toml" \
+            mise --yes -C "tools/profiles/$profile" lock --check --platform linux-x64
+          done

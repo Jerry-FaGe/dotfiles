@@ -1,0 +1,10 @@
+# name repository commit entrypoint
+zinit zdharma-continuum/zinit d7b10fcab51ea034aa7df5d241604b3e6bf46449 zinit.zsh
+fzf-tab Aloxaf/fzf-tab 24105b15714bfec37989ed5c5b6e60f572253019 fzf-tab.plugin.zsh
+fzf-tab-source Freed-Wu/fzf-tab-source 3253ab5afa76cadd944a2775eb750321a64f6b8b fzf-tab-source.plugin.zsh
+highlight zdharma-continuum/fast-syntax-highlighting 4672ad5dd9ad68a7effc1476d65afb7c584ce2b3 fast-syntax-highlighting.plugin.zsh
+autosuggestions zsh-users/zsh-autosuggestions 85919cd1ffa7d2d5412f6d3fe437ebdbeeec4fc5 zsh-autosuggestions.zsh
+history zsh-users/zsh-history-substring-search a0bdb0d47dbaba31dba2db7af8c48a5d9c74049a zsh-history-substring-search.zsh
+forgit wfxr/forgit b9cf76a218dae1867b81f61eb3cdb3212302dd5c forgit.plugin.zsh
+fzf-git junegunn/fzf-git.sh 57ef995e245923ae05721e876c42100a1896ad6c fzf-git.sh
+you-should-use MichaelAquilina/zsh-you-should-use 5f3d129864ee4505043d88c3486224f1d75b692e you-should-use.plugin.zsh

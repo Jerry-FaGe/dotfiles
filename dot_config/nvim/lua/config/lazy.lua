@@ -3,22 +3,45 @@
 
 local lazypath = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"
 if not (vim.uv or vim.loop).fs_stat(lazypath) then
-  local lazyrepo = "https://github.com/folke/lazy.nvim.git"
-  local out = vim.fn.system({ "git", "clone", "--filter=blob:none", "--branch=stable", lazyrepo, lazypath })
-  if vim.v.shell_error ~= 0 then
-    vim.api.nvim_echo({
-      { "Failed to clone lazy.nvim:\n", "ErrorMsg" },
-      { out, "WarningMsg" },
-      { "\nPress any key to exit..." },
-    }, true, {})
-    vim.fn.getchar()
-    os.exit(1)
+  if vim.env.DOTFILES_INSTALL_EDITOR ~= "1" then
+    vim.schedule(function()
+      vim.notify("Editor plugins are not installed. Run: dotfiles editor", vim.log.levels.WARN)
+    end)
+    return
   end
+  local lock = vim.json.decode(table.concat(vim.fn.readfile(vim.fn.stdpath("config") .. "/lazy-lock.json"), "\n"))
+  local revision = assert(lock["lazy.nvim"], "lazy.nvim is missing from lazy-lock.json").commit
+  local temporary = lazypath .. ".installing"
+  vim.fn.delete(temporary, "rf")
+  for _, command in ipairs({
+    { "git", "init", "--quiet", temporary },
+    { "git", "-C", temporary, "fetch", "--depth=1", "https://github.com/folke/lazy.nvim.git", revision },
+    { "git", "-C", temporary, "checkout", "--quiet", "--detach", "FETCH_HEAD" },
+    { "git", "-C", temporary, "remote", "add", "origin", "https://github.com/folke/lazy.nvim.git" },
+  }) do
+    local out = vim.fn.system(command)
+    if vim.v.shell_error ~= 0 then
+      vim.api.nvim_err_writeln("Failed to bootstrap lazy.nvim: " .. out)
+      vim.fn.delete(temporary, "rf")
+      vim.cmd("cquit 1")
+      return
+    end
+  end
+  assert(vim.uv.fs_rename(temporary, lazypath))
 end
 vim.opt.rtp:prepend(lazypath)
 
+if vim.env.DOTFILES_INSTALL_EDITOR == "1" then
+  -- lazy installs in multiple discovery rounds. Its lock update can discard
+  -- pins for plugins not discovered yet; provisioning must only read the lock.
+  require("lazy.manage.lock").update = function() end
+end
+
 require("lazy").setup({
   spec = {
+    -- The bootstrap checks out a commit directly, so declare the default branch
+    -- explicitly for lazy's later restore/update operations.
+    { "folke/lazy.nvim", branch = "main" },
     -- 1. LazyVim 官方主配置（必须最先加载）。
     { "LazyVim/LazyVim", import = "lazyvim.plugins" },
 
@@ -35,6 +58,8 @@ require("lazy").setup({
 
     -- 3. 本地自定义插件和覆写（最后加载）。
     { import = "plugins" },
+    -- Keep downloads in the explicit provisioning command, after all user options.
+    { import = "config.deployment" },
   },
   defaults = {
     -- 自定义插件默认在启动时加载。
@@ -47,10 +72,10 @@ require("lazy").setup({
   },
 
   -- 首次安装时先确保至少能进一个有配色的界面。
-  install = { colorscheme = { "tokyonight", "habamax" } },
+  install = { missing = vim.env.DOTFILES_INSTALL_EDITOR == "1", colorscheme = { "tokyonight", "habamax" } },
 
   checker = {
-    enabled = true,
+    enabled = false,
 
     -- 不在启动时弹通知，避免把编辑器变成消息中心。
     notify = false,

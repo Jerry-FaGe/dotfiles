@@ -1,0 +1,13 @@
+fzf
+rg
+bat
+fd
+eza
+starship
+zoxide
+gh
+yazi
+lazygit
+fastfetch
+tldr
+age

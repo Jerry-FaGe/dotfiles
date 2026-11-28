@@ -4,6 +4,11 @@ README.md
 LICENSE
 install.sh
 check.sh
+.gitattributes
+scripts/
+tools/
+tests/
+docs/
 
 # 忽略仓库/编辑器/系统本地文件
 .git/
@@ -26,3 +31,12 @@ Thumbs.db
 
 # 本机私有 shell 扩展，不随 dotfiles 同步
 .config/zsh/local.zsh
+.config/dotfiles/proxy
+
+{{ if ne (get . "secrets" | default "off") "age" }}
+.config/zsh/proxy.private.zsh
+.config/zsh/proxy.private.zsh.age
+{{ end }}
+{{ if ne (get . "profile" | default "dev") "dev" }}
+.config/nvim/
+{{ end }}

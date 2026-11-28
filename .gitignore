@@ -13,3 +13,7 @@ Thumbs.db
 
 # Age key (NEVER commit this)
 key.txt
+
+# Local verification artifacts
+__pycache__/
+*.pyc

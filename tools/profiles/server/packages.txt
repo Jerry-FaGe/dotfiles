@@ -1,0 +1,16 @@
+ca-certificates
+curl
+git
+python3
+tar
+gzip
+unzip
+zsh
+tmux
+util-linux
+iproute2
+jq
+ncdu
+htop
+btop
+iotop
