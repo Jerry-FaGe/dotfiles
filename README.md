@@ -83,7 +83,9 @@ proxy-off
 
 WSL 各档位均保留 xclip。默认登录 shell 仍由 `--set-shell` / `dotfiles shell` 显式切换，GitHub 登录仍使用 `gh auth login`，age 仍默认为可选。
 
-Node 保留 `.nvmrc` / `.node-version` 项目版本识别；进入目录时由 mise 选择已安装版本，缺失版本需显式运行 `mise install`。部署会准备 chezmoi、gh、tldr、uv/uvx 的 zsh 补全（按档位），其中 tldr 的补全资产也校验 SHA256。
+Node 保留 `.nvmrc` / `.node-version` 项目版本识别；进入目录时由 mise 选择已安装版本，缺失版本需显式运行 `mise install`。部署会准备 chezmoi、mise、gh、tldr、uv/uvx 的 zsh 补全（按档位），其中 tldr 的补全资产也校验 SHA256。
+
+mise 的补全支持子命令、选项、工具、版本和任务名称。已部署机器可以执行 `mise completion zsh --install` 后重新打开 zsh，或运行 `dotfiles tools` 更新补全。补全脚本在部署阶段生成，打开终端时不重新生成。
 
 ```bash
 bash install.sh --profile server --machine-type server

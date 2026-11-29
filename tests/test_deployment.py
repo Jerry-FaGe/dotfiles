@@ -198,7 +198,8 @@ class DeploymentTests(unittest.TestCase):
         self.assertEqual(target.read_text(), "old binary")
 
     def test_tools_can_retry_after_failure(self):
-        self.stub("mise", '[[ "$*" == *trust* ]] && exit 0; if [[ ! -f "$CALL_LOG" ]]; then touch "$CALL_LOG"; exit 1; fi; exit 0')
+        self.stub("mise", 'if [[ "$*" == "completion zsh" ]]; then echo "#compdef mise"; exit 0; fi; '
+                  '[[ "$*" == *trust* ]] && exit 0; if [[ ! -f "$CALL_LOG" ]]; then touch "$CALL_LOG"; exit 1; fi; exit 0')
         self.stub("chezmoi", 'echo "#compdef chezmoi"')
         self.assertNotEqual(self.run_cli("tools", "--profile", "minimal", "--non-interactive").returncode, 0)
         self.assert_ok(self.run_cli("tools", "--profile", "minimal", "--non-interactive"))
@@ -217,7 +218,7 @@ class DeploymentTests(unittest.TestCase):
         source = self.base / "source"
         shutil.copytree(ROOT, source, ignore=shutil.ignore_patterns(".git", "__pycache__"))
         self.stub("chezmoi", "exec " + shlex.quote(CHEZMOI) + ' "$@"')
-        self.stub("mise", 'echo mise >> "$CALL_LOG"')
+        self.stub("mise", 'echo mise >> "$CALL_LOG"; if [[ "$*" == "completion zsh" ]]; then echo "#compdef mise"; fi')
         self.stub("tmux", "exit 0")
         cli = ["bash", str(source / "scripts/dotfiles")]
         self.assert_ok(self.run_command(cli + ["tools", "--profile", "minimal", "--non-interactive"]))

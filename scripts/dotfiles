@@ -169,6 +169,7 @@ install_tools() {
   [[ -x $CHEZMOI_BIN ]] || die 'chezmoi is missing; run install.sh first.'
   local completions="$DATA_HOME/zsh/site-functions" name url checksum
   generate_completion "$completions/_chezmoi" "$CHEZMOI_BIN" completion zsh
+  generate_completion "$completions/_mise" "$MISE_BIN" completion zsh
   if [[ $PROFILE != minimal ]]; then
     generate_completion "$completions/_gh" profile_mise exec -- timeout 15 gh completion -s zsh
   fi
