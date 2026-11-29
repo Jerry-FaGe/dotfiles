@@ -91,8 +91,10 @@ class DeploymentTests(unittest.TestCase):
         self.assert_ok(result)
         self.assertIn("profile=server", result.stdout)
 
-    def test_legacy_environment_and_explicit_arguments(self):
-        self.env.update(CHEZMOI_MACHINE_TYPE="desktop", CHEZMOI_AGE_KEY_PATH="/tmp/test-key")
+    def test_explicit_machine_type_overrides_saved_preference(self):
+        settings = self.home / ".config/dotfiles/settings"
+        settings.parent.mkdir(parents=True)
+        settings.write_text("profile=server\nmachine_type=desktop\nsecrets=off\n")
         result = self.run_cli("bootstrap", "--dry-run")
         self.assert_ok(result)
         self.assertIn("machine=desktop", result.stdout)
@@ -100,21 +102,18 @@ class DeploymentTests(unittest.TestCase):
         self.assert_ok(result)
         self.assertIn("machine=wsl", result.stdout)
 
-    @unittest.skipUnless(CHEZMOI, "Requires chezmoi")
-    def test_no_apply_initializes_only_and_allows_pending_identity(self):
-        bindir = self.home / ".local/bin"
-        bindir.mkdir(parents=True)
-        (bindir / "chezmoi").symlink_to(CHEZMOI)
-        (bindir / "mise").symlink_to(self.stub("mise", 'echo WRONG_MISE >> "$CALL_LOG"; exit 99'))
-        self.stub("sha256sum", "exit 0")
-        for command in ("sudo", "apt-get", "curl"):
+    def test_entry_rejects_unknown_option_before_clone(self):
+        # A standalone copy follows the same path as the remote curl | bash entry.
+        standalone = self.base / "install.sh"
+        shutil.copy2(ROOT / "install.sh", standalone)
+        for command in ("git", "curl", "sudo"):
             self.stub(command, 'echo WRONG_INSTALL >> "$CALL_LOG"; exit 99')
-        self.assert_ok(self.run_command(["bash", "install.sh", "--no-apply", "--secrets", "age", "--non-interactive"]))
-        self.assertTrue((self.home / ".config/chezmoi/chezmoi.toml").exists())
-        self.assertIn("secrets=age", (self.home / ".config/dotfiles/settings").read_text())
-        for name in (".zshrc", ".config/nvim", ".config/mise"):
-            self.assertFalse((self.home / name).exists())
-        self.assertFalse(self.log.exists())
+        for entry in (ROOT / "install.sh", standalone):
+            result = self.run_command(["bash", str(entry), "--not-an-option"])
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("Unknown option", result.stderr)
+            self.assertFalse(self.log.exists())
+            self.assertEqual(list(self.home.iterdir()), [])
 
     def test_noninteractive_sudo_failure_is_not_success(self):
         self.stub("id", "echo 1000")
@@ -316,17 +315,15 @@ class DeploymentTests(unittest.TestCase):
                     self.assertEqual(managed.stdout.strip(), "")
 
     @unittest.skipUnless(CHEZMOI, "Requires chezmoi")
-    def test_sync_preserves_old_directories_and_shell_never_downloads(self):
-        for name in (".nvm", ".config/sheldon", ".config/lsd"):
-            directory = self.home / name
-            directory.mkdir(parents=True)
-            (directory / "sentinel").write_text("keep")
+    def test_sync_preserves_unmanaged_files_and_shell_never_downloads(self):
+        directory = self.home / ".config/example-app"
+        directory.mkdir(parents=True)
+        (directory / "sentinel").write_text("keep")
         self.env.update(DOTFILES_PROFILE="minimal", DOTFILES_MACHINE_TYPE="server", DOTFILES_SECRETS="off")
         self.assert_ok(self.chezmoi("init", "--promptDefaults"))
         self.assert_ok(self.chezmoi("apply"))
         self.assert_ok(self.chezmoi("apply"))
-        for name in (".nvm", ".config/sheldon", ".config/lsd"):
-            self.assertEqual((self.home / name / "sentinel").read_text(), "keep")
+        self.assertEqual((directory / "sentinel").read_text(), "keep")
         for name in ("git", "curl", "wget", "sudo"):
             self.stub(name, f'echo {name} >> "$CALL_LOG"; exit 99')
         result = self.run_command(["/usr/bin/zsh", "-ic", "exit"])
@@ -357,7 +354,7 @@ class DeploymentTests(unittest.TestCase):
         self.assertTrue(private.exists())
 
     @unittest.skipUnless(CHEZMOI, "Requires chezmoi")
-    def test_proxy_detects_local_and_nat_hosts_but_preserves_explicit_url(self):
+    def test_proxy_url_precedence_and_redacted_status(self):
         template = (ROOT / "dot_config/zsh/proxy.zsh.tmpl").read_text()
         result = self.chezmoi("--override-data", json.dumps({"machine_type": "server", "secrets": "age"}),
                               "execute-template", template)
@@ -365,21 +362,25 @@ class DeploymentTests(unittest.TestCase):
         rendered = self.base / "proxy.zsh"
         rendered.write_text(result.stdout)
         self.env["PROXY_SCRIPT"] = str(rendered)
-        self.stub("ip", 'echo "2: eth0 inet 192.0.2.10/24 scope global eth0"')
-        self.stub("dig", 'echo dig >> "$CALL_LOG"; echo 198.51.100.20')
+        for command in ("ip", "dig", "curl"):
+            self.stub(command, 'echo WRONG_LOOKUP >> "$CALL_LOG"; exit 99')
         private = self.home / ".config/zsh/proxy.private.zsh"
         private.parent.mkdir(parents=True)
-        for host, expected in (("192.0.2.10", "127.0.0.1"), ("198.51.100.20", "127.0.0.1"),
-                               ("203.0.113.30", "203.0.113.30")):
-            private.write_text(f"PROXY_SERVER_IP={host}\nPROXY_PORT=7897\n")
-            result = self.run_command(["zsh", "-fc", 'source "$PROXY_SCRIPT"; proxy-on; print -r -- "$https_proxy"'])
+        private.write_text("PROXY_URL='http://192.0.2.10:7897'\n")
+        local = self.home / ".config/dotfiles/proxy"
+        local.parent.mkdir(parents=True)
+        for use_file, argument, expected in (
+                (False, "", "http://192.0.2.10:7897"),
+                (True, "", "http://127.0.0.1:7890"),
+                (True, "http://192.0.2.20:8888", "http://192.0.2.20:8888")):
+            if use_file:
+                # URL files may have no trailing newline.
+                local.write_text("http://127.0.0.1:7890")
+            self.env["TEST_PROXY_URL"] = argument
+            result = self.run_command(["zsh", "-fc", 'source "$PROXY_SCRIPT"; proxy-on "$TEST_PROXY_URL"; print -r -- "$https_proxy"'])
             self.assert_ok(result)
-            self.assertIn(f"http://{expected}:7897", result.stdout)
-        self.log.unlink()
-        result = self.run_command(["zsh", "-fc", 'source "$PROXY_SCRIPT"; proxy-on http://192.0.2.10:8888; print -r -- "$https_proxy"'])
-        self.assert_ok(result)
-        self.assertIn("http://192.0.2.10:8888", result.stdout)
-        self.assertFalse(self.log.exists())
+            self.assertIn(expected, result.stdout)
+            self.assertFalse(self.log.exists())
         self.env["TEST_PROXY_URL"] = "http://fixture-user:fixture-value@localhost:7897/secret-path"
         result = self.run_command(["zsh", "-fc", 'source "$PROXY_SCRIPT"; '
                                    'proxy-on "$TEST_PROXY_URL"; '

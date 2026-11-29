@@ -14,8 +14,3 @@ if command -v yazi >/dev/null 2>&1; then
     rm -f -- "$tmp"
   }
 fi
-
-# 显式升级插件并记录新提交；普通启动和 dotfiles plugins 仍使用锁定版本。
-zsh-plugins-update() {
-  dotfiles plugins --update "$@"
-}

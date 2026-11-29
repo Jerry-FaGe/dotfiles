@@ -1,4 +1,4 @@
-以下是审计时的历史快照，对照重构前提交 `93f07bd3129356394c12edb79bc49dff888bd9ae` 与重构检查点 `2275174`。主要比较原来的完整安装与默认 `dev` 档；`minimal`、`server` 的主动精简另列。审查日期：2026-11-28。后续修复状态见文末。
+以下是审计时的历史快照，对照重构前提交 `93f07bd3129356394c12edb79bc49dff888bd9ae` 与重构检查点 `275d4e8`。主要比较原来的完整安装与默认 `dev` 档；`minimal`、`server` 的主动精简另列。审查日期：2026-11-28。后续修复与 2026-11-29 清理决定见文末；日常使用以 README 为准。
 
 结论：软件主体、zinit 插件、LazyVim 编辑功能基本保留，但目前不是完全等价迁移。存在软件和补全遗漏、Node 项目版本兼容遗漏，以及升级流程未接完整的问题。此前的 Ubuntu 容器测试证明了当前清单可以安装和离线使用，并不等于已经证明全部旧功能都保留。
 
@@ -123,3 +123,13 @@ aliases、历史设置、按键、shell options、completion 主配置、Starshi
 保留的设计选择：`--one-shot` 仍移除，调用时在下载前明确报错，因为现在的 dotfiles 命令需要持久仓库；密钥交互仍只接收文件路径；默认 shell、GitHub 登录和 token 导出保持显式；私密配置默认关闭；CLI 安装位置由 mise 管理；普通启动不下载插件和项目运行时。以上不是未完成的修复。未承诺恢复 fast-syntax-highlighting 的强制主题赋值或旧 PATH 覆盖顺序。
 
 三批修复完成后的验证：32 项测试（包括实际 mise 和 lazy.nvim 的可选集成测试）及 ShellCheck 全部通过；另在隔离 HOME 中验证了真实 `--no-apply` 初始化。日常 WSL 配置没有部署本次改动，也没有再次声称执行了完整的干净容器安装；新机容器记录对应前面的重构检查点，后续验证着重覆盖新增兼容和维护路径。
+
+**2026-11-29：移除旧版兼容层**
+
+按用户要求，新版不再承担旧安装接口的兼容。移除 `CHEZMOI_REPO`、`CHEZMOI_MACHINE_TYPE`、`CHEZMOI_AGE_KEY_FILE`、`CHEZMOI_AGE_KEY_PATH`，以及 `--no-apply`、专门为其增加的 `init` 命令、`--one-shot` 专属错误分支和 `zsh-plugins-update` 包装函数。安装入口在下载前统一拒绝未知参数；配置选择使用当前命令行参数和本机 settings。
+
+私密代理配置统一使用 `PROXY_URL`，去掉 `PROXY_SERVER_IP` / `PROXY_PORT` / `PROXY_SERVER_LOCAL` 转换和网卡、公网 IP 猜测。代理在当前机器时直接填写 localhost URL；WSL 无配置时的 localhost / 默认网关探测继续保留。现有密文没有解密或改写，使用 age 私密代理时应通过 `chezmoi edit` 按 README 设置 `PROXY_URL`。
+
+保留 wget/tree、命令补全、Node 项目版本识别、zinit/LazyVim、显式升级入口、解析器修复、启动缓存等实际功能。相应测试覆盖新版入口、URL 优先级和脱敏，不再模拟旧安装接口或旧工具目录。
+
+清理后 32 项测试（含实际 mise 和 lazy.nvim 的隔离集成测试）、生成清单检查、脚本语法检查及 ShellCheck 全部通过。运行代码、README 和测试中已无上述旧入口、变量或代理字段；历史审计内容保留用于说明决策变化。

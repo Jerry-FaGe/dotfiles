@@ -1,6 +1,6 @@
 {{ include (printf "tools/profiles/%s/mise.toml" (.profile | default "dev")) }}
 
 [settings]
-# Preserve fnm's project version selection without downloading on shell startup.
+# Select Node versions from project files without downloading on shell startup.
 idiomatic_version_file_enable_tools = ["node"]
 auto_install = false

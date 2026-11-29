@@ -21,10 +21,6 @@ Thumbs.db
 *.swo
 *~
 
-# 忽略 chezmoi 内部数据目录（它们会被特殊处理）
-.chezmoidata/
-.chezmoitemplates/
-
 # 防止误纳管本机私钥
 .config/chezmoi/key.txt
 .config/age/**

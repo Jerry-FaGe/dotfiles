@@ -38,8 +38,6 @@ curl -fsSL https://raw.githubusercontent.com/Jerry-FaGe/dotfiles/main/install.sh
 
 本地执行始终使用当前 checkout；远程入口默认克隆到 `~/.local/share/chezmoi`。已有 checkout 不会被自动 pull/reset，先自行更新。远程入口支持 `--repo`、`--branch`、`--source`。
 
-`bash install.sh --no-apply` 只准备 chezmoi/mise 并保存本机选择，稍后再运行完整安装；此阶段不安装 apt 包、CLI 或插件，也不部署 zsh/编辑器配置。继续兼容旧的 `CHEZMOI_REPO`、`CHEZMOI_MACHINE_TYPE`、`CHEZMOI_AGE_KEY_FILE`、`CHEZMOI_AGE_KEY_PATH` 环境变量，命令行参数优先。`--one-shot` 仍不支持，因为后续 dotfiles 命令需要保留仓库；使用它会在任何下载前说明替代方式。
-
 ## 临时代理
 
 代理必须在最早一次下载之前可用。没有认证的代理可以这样用：
@@ -71,7 +69,7 @@ proxy-off
 
 `proxy-on` 也可从 `~/.config/dotfiles/proxy` 读取一行 URL（建议权限 600）。没有配置时，WSL 尝试 localhost 和默认网关的常见端口；探测失败不会设置一个猜测地址。它不会自动启用，也不依赖 age 密钥。
 
-旧私密配置使用 `PROXY_SERVER_IP` 时，会恢复本机网卡地址识别；系统已有 `dig` 时还会用最多 3 秒的 DNS 查询识别云服务器公网地址，命中后使用 localhost。可设置 `PROXY_SERVER_LOCAL=1` 明确指定本机；显式 URL 和本机 URL 文件始终按原地址使用。`proxy-status` 显示地址但隐藏认证及路径，`proxy-off` 同时清除代理和绕过列表。默认显示简短启动状态，设置 `ZSH_PROXY_NOTICE=0` 可关闭；启动提示本身不联网。
+代理地址统一使用完整 HTTP(S) URL；代理运行在当前机器时使用 `http://127.0.0.1:端口`。`proxy-status` 显示地址但隐藏认证及路径，`proxy-off` 同时清除代理和绕过列表。默认显示简短启动状态，设置 `ZSH_PROXY_NOTICE=0` 可关闭；启动提示本身不联网。
 
 ## 档位和权限
 
@@ -118,7 +116,11 @@ chezmoi edit ~/.config/zsh/proxy.private.zsh
 chezmoi apply
 ```
 
-chezmoi 自动解密编辑并重新加密。配置支持优先使用的 `PROXY_URL`，也兼容原有 `PROXY_SERVER_IP`、`PROXY_PORT` 和本机识别逻辑。
+chezmoi 自动解密编辑并重新加密。私密代理配置使用一个字段，地址包含协议、主机和端口：
+
+```zsh
+PROXY_URL='http://127.0.0.1:7897'
+```
 
 `dotfiles sync --secrets off` 停止管理和加载该私密配置，保留本机已有文件。密码管理器集成尚未加入，可在需要更多共享秘密时追加。
 
@@ -149,7 +151,7 @@ zinit 和插件提交记录在 `tools/zsh-plugins.lock`，部署到标准的 `~/
 
 保留 zoxide 初始化缓存、fzf-tab 的文件预览回退和 tldr 专用预览布局。zoxide 缓存同时检查程序路径和时间戳，mise 切换版本后会重新生成。
 
-Tab 补全在首个提示符前就绪；autosuggestions、历史搜索和高亮用 Turbo `wait'0a'` / `wait'0b'` 调度，Git 辅助插件延后加载。`zinit times` 可以查看各插件的加载耗时。延迟加载改善的是提示符就绪时间，总耗时仍取决于插件和机器，不能仅凭使用 zinit 就认定更快。普通启动不自动下载缺失插件。`dotfiles plugins` 安装清单里的提交并同步插件锁；`dotfiles plugins --update`（或 `zsh-plugins-update`）查询上游新提交、更新锁文件并安装。新增插件时在清单添加名称、仓库、提交和入口；运行命令后重新打开 zsh，审查并提交锁文件差异。
+Tab 补全在首个提示符前就绪；autosuggestions、历史搜索和高亮用 Turbo `wait'0a'` / `wait'0b'` 调度，Git 辅助插件延后加载。`zinit times` 可以查看各插件的加载耗时。延迟加载改善的是提示符就绪时间，总耗时仍取决于插件和机器，不能仅凭使用 zinit 就认定更快。普通启动不自动下载缺失插件。`dotfiles plugins` 安装清单里的提交并同步插件锁；`dotfiles plugins --update` 查询上游新提交、更新锁文件并安装。新增插件时在清单添加名称、仓库、提交和入口；运行命令后重新打开 zsh，审查并提交锁文件差异。
 
 dev 档默认安装完整 LazyVim，继续使用官方 LazyVim 配置和 lazy.nvim；没有自制编辑器框架。Neovim 使用 tar 包，无 AppImage/FUSE 依赖。编辑器准备分为插件、Mason 工具、Treesitter parser 三个阶段，每阶段限时 15 分钟，等待安装完成并检查结果；失败后可重跑安装命令或 `dotfiles editor`。Mason 清单包含本地配置和已启用语言 extras 所需的 LSP。
 

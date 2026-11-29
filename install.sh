@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 # Standalone entry: works both from a checkout and from curl | bash.
-repo=${DOTFILES_REPO:-${CHEZMOI_REPO:-https://github.com/Jerry-FaGe/dotfiles.git}}
+repo=${DOTFILES_REPO:-https://github.com/Jerry-FaGe/dotfiles.git}
 branch=main
 source_dir=${DOTFILES_SOURCE_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/chezmoi}
 args=()
@@ -19,8 +19,12 @@ while [[ $# -gt 0 ]]; do
     --no-proxy) no_proxy_requested=1; proxy=; proxy_file=; args+=("$1"); shift ;;
     --dry-run) dry_run=1; args+=("$1"); shift ;;
     --non-interactive) export GIT_TERMINAL_PROMPT=0; args+=("$1"); shift ;;
-    --one-shot) printf '%s\n' '--one-shot is no longer supported: dotfiles commands require the source checkout. Use --no-apply to initialize only.' >&2; exit 2 ;;
-    *) args+=("$1"); shift ;;
+    --profile|--machine-type|--secrets|--age-key-file|--age-key-path)
+      [[ $# -ge 2 && -n $2 && $2 != --* ]] || { printf '%s needs a value\n' "$1" >&2; exit 2; }
+      args+=("$1" "$2"); shift 2 ;;
+    --user-only|--set-shell|--with-editor|--skip-editor|--skip-plugins|-h|--help)
+      args+=("$1"); shift ;;
+    *) printf 'Unknown option: %s\n' "$1" >&2; exit 2 ;;
   esac
 done
 # A local checkout is always used as-is; no implicit git pull/reset.
@@ -32,7 +36,7 @@ fi
 if [[ -n $local_source ]]; then exec bash "$local_source/scripts/dotfiles" bootstrap "${args[@]}"; fi
 for arg in "${args[@]}"; do
   if [[ $arg == --help || $arg == -h ]]; then
-    printf 'Download/clone the repository, then run bootstrap.\nOptions: --repo URL --branch NAME --source DIR --profile minimal|server|dev\n         --proxy URL --proxy-file PATH --no-proxy --user-only --non-interactive\n         --secrets off|age --age-key-file PATH --age-key-path PATH --machine-type TYPE\n         --set-shell --with-editor --skip-editor --skip-plugins --no-apply --dry-run\n'
+    printf 'Download/clone the repository, then run bootstrap.\nOptions: --repo URL --branch NAME --source DIR --profile minimal|server|dev\n         --proxy URL --proxy-file PATH --no-proxy --user-only --non-interactive\n         --secrets off|age --age-key-file PATH --age-key-path PATH --machine-type TYPE\n         --set-shell --with-editor --skip-editor --skip-plugins --dry-run\n'
     exit 0
   fi
 done
