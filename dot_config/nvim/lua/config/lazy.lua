@@ -38,6 +38,11 @@ if vim.env.DOTFILES_INSTALL_EDITOR == "1" and vim.env.DOTFILES_UPDATE_EDITOR ~= 
 end
 
 require("lazy").setup({
+  -- Bound parallel downloads on proxied connections. Fetch complete objects so
+  -- checking out a lockfile commit cannot fail halfway through on a lazy fetch.
+  concurrency = 4,
+  git = { filter = false },
+
   spec = {
     -- The bootstrap checks out a commit directly, so declare the default branch
     -- explicitly for lazy's later restore/update operations.
