@@ -191,7 +191,7 @@ CHEZMOI_TEST_BIN=/path/to/chezmoi bash check.sh
 
 测试使用临时 HOME、假 sudo/apt 和测试密钥，不操作当前用户配置。CI 补充干净容器安装及重复运行。`check.sh` 检查生成清单、脚本语法、行为回归、所有档位/机器组合的模板、无密钥部署、重复 apply、ShellCheck（已安装时）。完整模板测试需要 chezmoi。
 
-[Ubuntu 容器完整部署验证记录](docs/validation-2026-11-28.md) 包含真实 sudo 交互、断网使用、重复部署、发现的缺陷和覆盖边界。
+[最新 Ubuntu 容器功能验证记录](docs/validation-2026-11-29.md) 包含真实 sudo 交互、加解密、断网使用、重复部署，以及下载中断暴露的问题和修复；[首次部署验证](docs/validation-2026-11-28.md) 保留较早版本的记录。
 
 ```text
 install.sh                     独立下载/克隆入口
