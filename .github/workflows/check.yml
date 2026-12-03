@@ -17,6 +17,8 @@ jobs:
       - name: Prepare checkout prerequisites
         run: apt-get update && apt-get install -y git curl ca-certificates
       - uses: actions/checkout@v4
+      - name: Trust the workspace in subsequent container steps
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: Install minimal from the standalone entry and rerun
         env:
           TERM: xterm-256color
