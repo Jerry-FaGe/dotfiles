@@ -1,6 +1,6 @@
 # Explicit URL > local private file > optional age config > WSL autodetection.
-# No network calls are made until proxy-on is explicitly invoked.
-proxy-on() {
+# No network calls are made until the proxy is explicitly invoked.
+_dotfiles_proxy_on() {
   local proxy_url="${1:-}" cfg="${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/proxy"
   if [[ -z "$proxy_url" && -r "$cfg" ]]; then
     IFS= read -r proxy_url < "$cfg"
@@ -12,7 +12,7 @@ proxy-on() {
     proxy_url="$PROXY_URL"
   fi
 {{ end }}
-{{ if eq .machine_type "wsl" }}
+{{ if and (eq .chezmoi.os "linux") (contains "microsoft" (lower .chezmoi.kernel.osrelease)) }}
   if [[ -z "$proxy_url" ]]; then
     local candidate port gateway
     local -a candidates=(127.0.0.1)
@@ -30,7 +30,7 @@ proxy-on() {
 {{ end }}
   case "$proxy_url" in
     http://*|https://*) ;;
-    *) print 'No usable proxy. Use: proxy-on http://HOST:PORT' >&2; return 1 ;;
+    *) print 'No usable proxy. Use: proxy on http://HOST:PORT' >&2; return 1 ;;
   esac
   export http_proxy="$proxy_url" https_proxy="$proxy_url" all_proxy="$proxy_url"
   export HTTP_PROXY="$proxy_url" HTTPS_PROXY="$proxy_url" ALL_PROXY="$proxy_url"
@@ -38,11 +38,11 @@ proxy-on() {
   export NO_PROXY="$no_proxy"
   print 'Proxy enabled'
 }
-proxy-off() {
+_dotfiles_proxy_off() {
   unset http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY no_proxy NO_PROXY
   print 'Proxy disabled'
 }
-proxy-status() {
+_dotfiles_proxy_status() {
   local key value authority
   for key in http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY; do
     value=${(P)key}
@@ -59,11 +59,19 @@ proxy-status() {
   done
   print -r -- "no_proxy=${no_proxy:-${NO_PROXY:-<unset>}}"
 }
+proxy() {
+  case "$#/${1:-status}" in
+    0/status|1/status) _dotfiles_proxy_status ;;
+    1/on|2/on) _dotfiles_proxy_on "${2:-}" ;;
+    1/off) _dotfiles_proxy_off ;;
+    *) print -u2 'Usage: proxy on [URL] | off | status'; return 2 ;;
+  esac
+}
 _proxy_startup_notice() {
   [[ "${ZSH_PROXY_NOTICE:-1}" == 1 ]] || return 0
   if [[ -n "${http_proxy:-}${https_proxy:-}${all_proxy:-}${HTTP_PROXY:-}${HTTPS_PROXY:-}${ALL_PROXY:-}" ]]; then
-    print '[proxy] enabled (proxy-status for details)'
+    print '[proxy] enabled (proxy status for details)'
   else
-    print '[proxy] disabled (use proxy-on to enable)'
+    print '[proxy] disabled (use proxy on to enable)'
   fi
 }

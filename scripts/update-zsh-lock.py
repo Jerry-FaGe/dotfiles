@@ -20,7 +20,7 @@ def update(path):
         result = subprocess.run(
             ["git", "-c", "http.lowSpeedLimit=1024", "-c", "http.lowSpeedTime=30",
              "ls-remote", f"https://github.com/{repo}.git", "HEAD"],
-            text=True, capture_output=True, timeout=60, check=True,
+            text=True, stdout=subprocess.PIPE, timeout=60, check=True,
         )
         fields = result.stdout.split()
         if len(fields) != 2 or fields[1] != "HEAD" or not re.fullmatch(r"[0-9a-f]{40}", fields[0]):

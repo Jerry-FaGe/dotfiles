@@ -1,0 +1,188 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+usage() {
+  case "${1:-}" in
+    install)
+      cat <<'EOF'
+Usage: dotfiles install [config|tools|plugins|editor] [options]
+  A full install selects Zsh as your login shell after verifying its startup.
+  --profile minimal|server|dev  Select the profile for a full install (default: dev).
+  --user-only                  Use existing system packages and keep your login shell.
+  --age-key FILE|off           Import an identity or disable secrets (full/config).
+  --dry-run                    Show the install plan without making changes.
+EOF
+      ;;
+    update)
+      printf '%s\n' 'Usage: dotfiles update <tools|plugins|editor> [options]' \
+        'For tools, edit tools/catalog.json to select new versions first.'
+      ;;
+    doctor) printf '%s\n' 'Usage: dotfiles doctor' 'Check the current installation offline.'; return ;;
+    *)
+      cat <<'EOF'
+Usage: dotfiles <command> [options]
+  install [config|tools|plugins|editor]   Deploy the current profile or repair a component.
+  update <tools|plugins|editor>          Refresh repository locks and install the component.
+  doctor                                 Check the current installation offline.
+Run dotfiles <command> --help for options.
+EOF
+      return ;;
+  esac
+  cat <<'EOF'
+  --proxy URL | --proxy-file FILE  Temporary HTTP(S) proxy, inline or from a one-line file.
+  --non-interactive               Disable prompts even with a terminal attached.
+EOF
+}
+invalid() { printf 'dotfiles: %s\n' "$*" >&2; exit 2; }
+
+argv=("$@")
+COMMAND=${1:-}
+case "$COMMAND" in
+  ''|-h|--help) usage; exit 0 ;;
+  install|update|doctor) shift ;;
+  *) invalid "Unknown command: $COMMAND (see dotfiles --help)" ;;
+esac
+component='' requested_profile='' age_key='' proxy_url='' proxy_file=''
+USER_ONLY=0 NON_INTERACTIVE=0 DRY_RUN=0
+while (( $# )); do
+  case "$1" in
+    -h|--help) usage "$COMMAND"; exit 0 ;;
+    --profile|--age-key|--proxy|--proxy-file)
+      [[ $# -ge 2 && -n $2 && $2 != -* ]] || invalid "$1 needs a value"
+      case "$1" in
+        --profile) requested_profile=$2 ;;
+        --age-key) age_key=$2 ;;
+        --proxy) proxy_url=$2 ;;
+        --proxy-file) proxy_file=$2 ;;
+      esac
+      shift 2 ;;
+    --user-only) USER_ONLY=1; shift ;;
+    --non-interactive) NON_INTERACTIVE=1; shift ;;
+    --dry-run) DRY_RUN=1; shift ;;
+    -*) invalid "Unknown option: ${1%%=*}" ;;
+    *)
+      [[ -z $component ]] || invalid "Choose a single component"
+      component=$1; shift ;;
+  esac
+done
+case "$COMMAND/$component" in
+  install/|install/config|install/tools|install/plugins|install/editor|update/tools|update/plugins|update/editor|doctor/) ;;
+  *) invalid "Invalid component for $COMMAND (see dotfiles --help)" ;;
+esac
+if [[ $COMMAND == doctor && ${#argv[@]} != 1 ]]; then invalid 'doctor takes no options'; fi
+if [[ -n $requested_profile || $USER_ONLY == 1 ]]; then
+  [[ $COMMAND == install && -z $component ]] || invalid '--profile and --user-only require a full install'
+fi
+case "$requested_profile" in ''|minimal|server|dev) ;; *) invalid 'Invalid profile' ;; esac
+if [[ -n $age_key && $COMMAND/$component != install/ && $COMMAND/$component != install/config ]]; then
+  invalid '--age-key requires install or install config'
+fi
+[[ $DRY_RUN == 0 || $COMMAND == install ]] || invalid '--dry-run applies to install'
+[[ -z $proxy_file || -z $proxy_url ]] || invalid 'Choose either --proxy or --proxy-file'
+
+if [[ -n $proxy_file ]]; then
+  [[ -f $proxy_file && -r $proxy_file ]] || invalid 'Cannot read proxy file'
+  IFS= read -r proxy_url < "$proxy_file" || [[ -n $proxy_url ]] || invalid 'Empty proxy file'
+fi
+if [[ -n $proxy_url ]]; then
+  case "$proxy_url" in http://?*|https://?*) ;; *) invalid 'Expected an HTTP(S) proxy URL' ;; esac
+  [[ $proxy_url != *[[:space:]]* ]] || invalid 'Invalid proxy URL'
+  export http_proxy="$proxy_url" https_proxy="$proxy_url" all_proxy="$proxy_url"
+  export HTTP_PROXY="$proxy_url" HTTPS_PROXY="$proxy_url" ALL_PROXY="$proxy_url"
+  export no_proxy="${no_proxy:-${NO_PROXY:-localhost,127.0.0.1,::1}}"
+  export NO_PROXY="$no_proxy"
+fi
+if [[ $NON_INTERACTIVE == 1 ]] || ! ( : </dev/tty ) 2>/dev/null; then
+  NON_INTERACTIVE=1
+  export GIT_TERMINAL_PROMPT=0
+fi
+
+# A downloaded entry can acquire the official checkout. Git handles forks and branches.
+ROOT=''
+if [[ -f ${BASH_SOURCE[0]:-} ]]; then ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd); fi
+if [[ -z $ROOT || ! -f $ROOT/scripts/deploy.sh ]]; then
+  ROOT=${XDG_DATA_HOME:-$HOME/.local/share}/chezmoi
+  if [[ ! -f $ROOT/dotfiles || ! -f $ROOT/scripts/deploy.sh ]]; then
+    [[ $DRY_RUN == 0 ]] || invalid 'A deployment preview needs a local checkout'
+    [[ $COMMAND == install && -z $component ]] || invalid 'Run a full install first'
+    [[ ! -e $ROOT ]] || invalid "Existing checkout must be updated first: $ROOT"
+    mkdir -p -- "$(dirname -- "$ROOT")"
+    temporary=$(mktemp -d "${ROOT}.clone.XXXXXX")
+    trap 'rm -rf -- "$temporary"' EXIT
+    timeout 300 git -c http.lowSpeedLimit=1024 -c http.lowSpeedTime=30 clone --depth 1 \
+      https://github.com/Jerry-FaGe/dotfiles.git "$temporary" </dev/null
+    [[ -f $temporary/dotfiles && -f $temporary/scripts/deploy.sh ]] || invalid 'The remote checkout does not contain this installer'
+    mv -T -- "$temporary" "$ROOT"
+    trap - EXIT
+  fi
+  exec bash "$ROOT/dotfiles" "${argv[@]}"
+fi
+
+# shellcheck source=scripts/lib.sh
+source "$ROOT/scripts/lib.sh"
+# shellcheck source=scripts/bootstrap-versions.sh
+source "$ROOT/scripts/bootstrap-versions.sh"
+# shellcheck source=scripts/deploy.sh
+source "$ROOT/scripts/deploy.sh"
+trap 'printf "[error] Stage failed: %s. Fix the reported error and rerun the same command.\n" "${STAGE:-preflight}" >&2' ERR
+
+CONFIG_HOME=${XDG_CONFIG_HOME:-$HOME/.config}
+DATA_HOME=${XDG_DATA_HOME:-$HOME/.local/share}
+[[ $CONFIG_HOME == "$HOME/.config" ]] || die "This config source requires XDG_CONFIG_HOME=$HOME/.config (or unset)."
+[[ $(uname -s) == Linux && $(uname -m) == x86_64 && -r /etc/os-release ]] || die 'Requires Debian/Ubuntu Linux x86_64.'
+# shellcheck source=/dev/null
+source /etc/os-release
+[[ $ID == debian || $ID == ubuntu || ${ID_LIKE:-} == *debian* ]] || die 'Requires an apt-based Debian/Ubuntu system.'
+
+PROFILE=dev SECRETS=off AGE_KEY_PATH="$CONFIG_HOME/chezmoi/key.txt" AGE_KEY_FILE=''
+if [[ -r $CONFIG_HOME/dotfiles/settings ]]; then
+  while IFS='=' read -r key value; do
+    case "$key" in profile) PROFILE=$value ;; secrets) SECRETS=$value ;; esac
+  done < "$CONFIG_HOME/dotfiles/settings"
+fi
+PROFILE=${requested_profile:-$PROFILE}
+case "$PROFILE" in minimal|server|dev) ;; *) die 'Invalid saved profile; select one with dotfiles install --profile' ;; esac
+case "$age_key" in '') ;; off) SECRETS=off ;; *) SECRETS=age; AGE_KEY_FILE=$age_key ;; esac
+case "$SECRETS" in off|age) ;; *) die 'Invalid secrets setting' ;; esac
+[[ $component != editor || $PROFILE == dev ]] || die 'Editor requires the dev profile'
+
+export PATH="$HOME/.local/bin:$DATA_HOME/mise/shims:$PATH"
+MISE_BIN="$HOME/.local/bin/mise" CHEZMOI_BIN="$HOME/.local/bin/chezmoi"
+CHEZMOI_ARGS=(--source "$ROOT")
+if [[ $NON_INTERACTIVE == 1 ]]; then CHEZMOI_ARGS+=(--no-tty); exec </dev/null; fi
+if [[ $COMMAND/$component != install/ ]]; then
+  [[ -x $MISE_BIN ]] || MISE_BIN=$(command -v mise || true)
+  [[ -x $CHEZMOI_BIN ]] || CHEZMOI_BIN=$(command -v chezmoi || true)
+fi
+if [[ $DRY_RUN == 1 ]]; then
+  printf '[plan] profile=%s secrets=%s\n' "$PROFILE" "$SECRETS"
+  if [[ -z $component ]]; then bootstrap; else printf '[plan] %s\n' "$component"; fi
+  exit 0
+fi
+if [[ $SECRETS == age && ( $COMMAND/$component == install/ || $COMMAND/$component == install/config ) ]]; then
+  [[ -r ${AGE_KEY_FILE:-$AGE_KEY_PATH} ]] || die 'Age identity missing. Use --age-key FILE or --age-key off.'
+fi
+
+case "$COMMAND/$component" in
+  install/) bootstrap ;;
+  install/config) sync_config ;;
+  install/tools|update/tools)
+    if [[ $COMMAND == update ]]; then update_tool_locks; fi
+    install_tools
+    install_completions
+    sync_config "$CONFIG_HOME/mise" "$CONFIG_HOME/dotfiles/settings"
+    ;;
+  install/plugins|update/plugins)
+    if [[ $COMMAND == update ]]; then
+      python3 "$ROOT/scripts/update-zsh-lock.py" "$ROOT/tools/zsh-plugins.lock"
+    fi
+    install_plugins
+    sync_config "$CONFIG_HOME/zsh/plugins.lock"
+    ;;
+  install/editor|update/editor)
+    sync_config "$CONFIG_HOME/nvim"
+    setup_editor
+    ;;
+  doctor/) doctor ;;
+esac
+info "Completed: $COMMAND${component:+ $component}"

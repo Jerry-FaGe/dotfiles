@@ -5,7 +5,7 @@ local lazypath = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"
 if not (vim.uv or vim.loop).fs_stat(lazypath) then
   if vim.env.DOTFILES_INSTALL_EDITOR ~= "1" then
     vim.schedule(function()
-      vim.notify("Editor plugins are not installed. Run: dotfiles editor", vim.log.levels.WARN)
+      vim.notify("Editor plugins are not installed. Run: dotfiles install editor", vim.log.levels.WARN)
     end)
     return
   end

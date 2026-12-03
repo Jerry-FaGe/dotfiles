@@ -5,5 +5,5 @@
 *.py text eol=lf
 *.toml text eol=lf
 *.lock text eol=lf
-scripts/dotfiles text eol=lf
+dotfiles text eol=lf
 *.age binary

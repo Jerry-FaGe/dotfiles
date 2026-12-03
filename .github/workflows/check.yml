@@ -17,12 +17,14 @@ jobs:
       - name: Prepare checkout prerequisites
         run: apt-get update && apt-get install -y git curl ca-certificates
       - uses: actions/checkout@v4
-      - name: Install minimal environment twice
+      - name: Install minimal from the standalone entry and rerun
         env:
           TERM: xterm-256color
         run: |
-          bash install.sh --profile minimal --machine-type server --non-interactive
-          bash install.sh --profile minimal --machine-type server --non-interactive
+          # Exercise the downloaded entry against the exact checkout under test.
+          git config --global url."file://$PWD".insteadOf https://github.com/Jerry-FaGe/dotfiles.git
+          bash -s -- install --profile minimal --non-interactive < dotfiles
+          "$HOME/.local/bin/dotfiles" install --non-interactive
       - name: Run isolated regression tests
         run: |
           apt-get install -y shellcheck

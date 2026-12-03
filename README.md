@@ -1,212 +1,251 @@
-# Dotfiles
+# 🏠 Dotfiles
 
-Debian / Ubuntu x86_64（含 WSL）的个人开发环境。当前实现 Linux 安装；原生 Windows 适配留待后续。
+> 面向 **Debian / Ubuntu x86_64**（含 WSL、服务器与桌面环境）的个人开发环境配置，基于 `chezmoi` + `mise` + `zinit` + `LazyVim` 构建。
 
-- **chezmoi**：配置同步、模板和可选 age 密文。
-- **mise**：固定版本的 CLI、Node，以及下载校验；不再维护逐个 GitHub 下载脚本。
-- **zinit**：zsh 插件管理和 Turbo 延迟加载；保留常用交互增强。
-- **LazyVim + lazy.nvim**：Neovim 的完整配置与插件管理，dev 档默认安装。
-- **dotfiles**：代理、权限、安装顺序、插件准备、诊断。
+设计上将**配置同步**与**环境安装**解耦：`chezmoi` 仅负责管理与渲染配置文件，软件工具、Zsh 插件与编辑器依赖统一由内置的 `dotfiles` 命令分阶段安装与校验，重跑幂等、开箱即用。
 
-`chezmoi apply` 只同步配置，不装软件、不改默认 shell、不清理旧目录。没有旧环境迁移步骤。
+## ✨ 核心组件
 
-## 开始使用
+| 组件 | 工具 | 说明 |
+| --- | --- | --- |
+| 配置管理 | [chezmoi](https://www.chezmoi.io/) | 跨机器同步配置文件、模板渲染，支持可选 `age` 密文 |
+| 工具链管理 | [mise](https://mise.jdx.dev/) | 统一管理 CLI 工具与 Node.js，基于锁文件复现版本并校验 SHA256 |
+| Shell | `zsh` + [zinit](https://github.com/zdharma-continuum/zinit) | 模块化配置 + Turbo 延迟加载，预配 8 个常用交互插件 |
+| 提示符 | [Starship](https://starship.rs/) | 跨平台终端提示符，开箱呈现 Git、语言版本与耗时状态 |
+| 编辑器 | Neovim + [LazyVim](https://www.lazyvim.org/) | `dev` 档默认安装，内置常用语言 Extras、Mason 与 Treesitter |
+| 文件管理 | [Yazi](https://yazi-rs.github.io/) | 终端文件管理器，支持 `y` 命令退出时同步 Shell 工作目录 |
+| 部署工具 | `dotfiles` CLI | 负责环境安装、组件升级与离线自检（`dotfiles doctor`） |
 
-在新机器上准备 `git`、`curl`、CA 证书，下载仓库后执行：
+## 🚀 快速开始
+
+> 支持 **Debian / Ubuntu x86_64**（含 WSL、服务器与桌面环境），首次部署需预装 `git`、`curl` 与 `ca-certificates`。
+
+**已经部署过重构前版本的机器**：请先按[旧机器迁移指南](docs/migration-from-legacy.md)备份并预览，再通过新版 `dotfiles install` 迁移。旧的 chezmoi 数据需要重新初始化，不能只运行 `chezmoi update`；原有 age 代理字段和 fnm 环境也需要单独处理。验收后可用 `python3 scripts/retire-legacy.py` 预览并清理已经被替代的旧工具。
+
+### 方式一：克隆仓库安装（推荐）
 
 ```bash
 git clone https://github.com/Jerry-FaGe/dotfiles.git ~/.local/share/chezmoi
 cd ~/.local/share/chezmoi
-bash install.sh --profile dev
+./dotfiles install
 ```
 
-安装成功后重新打开终端，或 `exec zsh`。需要更改登录 shell 时，显式执行 `dotfiles shell`，也可首次传入 `--set-shell`。
+默认安装 `dev` 完整开发环境；若用于云服务器或轻量环境，可指定 `--profile server` 或 `--profile minimal`。如需使用 Fork、其他分支或自定义目录，直接在 `git clone` 时指定即可。
 
-推荐先查看计划：
+### 方式二：一键脚本引导安装
+
+不预先克隆时，也可以直接通过 `curl` 获取引导入口（会自动克隆仓库到 `~/.local/share/chezmoi`）：
 
 ```bash
-bash install.sh --dry-run --profile dev
+curl -fsSL https://raw.githubusercontent.com/Jerry-FaGe/dotfiles/main/dotfiles | bash -s -- install
 ```
 
-这里的 dry-run 不联网、不写入、不导入密钥、不调用 sudo，仅展示阶段。要预览具体配置差异，初始化后运行 `chezmoi diff`。
+> [!TIP]
+> - **先预览再安装**：使用本地仓库时可加 `--dry-run` 预览执行阶段，不会联网、修改文件或触发 `sudo`：
+>   ```bash
+>   ./dotfiles install --profile server --dry-run
+>   ```
+> - **断点续装**：安装过程分阶段执行，如果某一步因网络中断失败，直接重跑同一条命令即可继续补齐。
 
-也支持管道入口：
+完整安装会在验证 Zsh 正常启动后，自动将当前账户的登录 Shell 切换为 `zsh`（若传入 `--user-only` 则保留原 Shell）。安装完成后，在任意目录都可直接使用 `dotfiles` 命令；重新打开终端或运行 `exec zsh` 即可进入新环境。
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/Jerry-FaGe/dotfiles/main/install.sh | bash -s -- --profile dev
-```
+<details>
+<summary>常用安装参数说明（点击展开）</summary>
 
-本地执行始终使用当前 checkout；远程入口默认克隆到 `~/.local/share/chezmoi`。已有 checkout 不会被自动 pull/reset，先自行更新。远程入口支持 `--repo`、`--branch`、`--source`。
-
-## 临时代理
-
-代理必须在最早一次下载之前可用。没有认证的代理可以这样用：
-
-```bash
-# 对 clone、curl 和后续所有子进程生效；退出此 subshell 即恢复。
-(
-  export http_proxy=http://127.0.0.1:7897
-  export https_proxy="$http_proxy"
-  git clone https://github.com/Jerry-FaGe/dotfiles.git ~/.local/share/chezmoi
-  bash ~/.local/share/chezmoi/install.sh --profile dev
-)
-
-# 已经有 checkout 时：
-bash install.sh --proxy http://127.0.0.1:7897
-```
-
-`--proxy-file PATH` 从一个仅含代理 URL 的本地文件读取地址，适用于不希望参数出现在命令历史中的场景；`--no-proxy` 取消继承的代理。安装入口接受 HTTP(S) 代理，支持 HTTPS CONNECT，显式传递给提权后的 apt；不把临时代理写进 shell 或系统配置。
-
-WSL mirrored 模式通常使用 `127.0.0.1`；NAT 模式需要 Windows 的可达宿主地址和代理软件允许局域网连接。可以用 `ip -4 route show default` 查看网关。DNS nameserver 不再被当成宿主地址。
-
-日常 shell 中：
-
-```bash
-proxy-on http://HOST:PORT
-proxy-status
-proxy-off
-```
-
-`proxy-on` 也可从 `~/.config/dotfiles/proxy` 读取一行 URL（建议权限 600）。没有配置时，WSL 尝试 localhost 和默认网关的常见端口；探测失败不会设置一个猜测地址。它不会自动启用，也不依赖 age 密钥。
-
-代理地址统一使用完整 HTTP(S) URL；代理运行在当前机器时使用 `http://127.0.0.1:端口`。`proxy-status` 显示地址但隐藏认证及路径，`proxy-off` 同时清除代理和绕过列表。默认显示简短启动状态，设置 `ZSH_PROXY_NOTICE=0` 可关闭；启动提示本身不联网。
-
-## 档位和权限
-
-| 档位 | 内容 |
+| 参数 | 说明 |
 | --- | --- |
-| `minimal` | zsh/tmux、wget/tree、fzf、rg、fd、bat、eza、Starship、zoxide |
-| `server` | minimal + gh、Yazi、lazygit、fastfetch、tldr、age 和系统监控工具 |
-| `dev`（默认） | server + Neovim/LazyVim、Node/npm、uv、lazydocker、tree-sitter 和编译依赖 |
+| `--profile minimal\|server\|dev` | 完整安装时选择并保存档位（默认 `dev`） |
+| `--user-only` | 跳过 `apt-get` 且不修改登录 Shell（需预装基础系统依赖，`dev` 档另需 `cc` 和 `make`） |
+| `--age-key FILE\|off` | 完整安装或 `install config` 时导入 `age` 私钥，或停用私密配置（默认 `off`） |
+| `--dry-run` | 预览 `install` 执行计划，不做任何下载或修改 |
+| `--proxy URL` / `--proxy-file FILE` | 安装或更新时使用的临时 HTTP(S) 代理（含凭据的 URL 建议写入文件再传入） |
+| `--non-interactive` | 禁用交互提示（未连接控制终端时自动启用） |
 
-平台类型 `wsl/server/desktop` 自动检测，也可用 `--machine-type` 指定；平台与工具档位独立。选择保存到本机配置，后续命令复用。
+</details>
 
-WSL 各档位均保留 xclip。默认登录 shell 仍由 `--set-shell` / `dotfiles shell` 显式切换，GitHub 登录仍使用 `gh auth login`，age 仍默认为可选。
+## 📦 安装档位与内置工具
 
-Node 保留 `.nvmrc` / `.node-version` 项目版本识别；进入目录时由 mise 选择已安装版本，缺失版本需显式运行 `mise install`。部署会准备 chezmoi、mise、gh、tldr、uv/uvx 的 zsh 补全（按档位），其中 tldr 的补全资产也校验 SHA256。
+环境按使用场景划分为三个递进档位；在 WSL 环境下会自动识别系统并额外安装 `xclip` 以支持剪贴板互通。
 
-mise 的补全支持子命令、选项、工具、版本和任务名称。已部署机器可以执行 `mise completion zsh --install` 后重新打开 zsh，或运行 `dotfiles tools` 更新补全。补全脚本在部署阶段生成，打开终端时不重新生成。
+| 档位 | 系统包（`apt`） | CLI 与运行时（`mise`） | 附加内容 |
+| --- | --- | --- | --- |
+| `minimal` | `zsh`, `tmux`, `git`, `curl`, `wget`, `tree`, `python3`, `tar`, `gzip`, `unzip`, `iproute2`, `util-linux`, `ca-certificates` | `fzf`, `ripgrep` (`rg`), `bat`, `fd`, `eza`, `starship`, `zoxide` | 模块化 Zsh 配置 + zinit 插件 |
+| `server` | 包含 `minimal` + `jq`, `ncdu`, `htop`, `btop`, `iotop` | 包含 `minimal` + `gh`, `yazi`, `lazygit`, `fastfetch`, `tealdeer` (`tldr`), `age` | — |
+| `dev`（默认） | 包含 `server` + `build-essential`, `pkg-config` | 包含 `server` + `neovim`, `uv`, `lazydocker`, `node` (`npm`), `tree-sitter` | LazyVim + Mason 工具 + Treesitter |
+
+> [!NOTE]
+> 选定档位保存在 `~/.config/dotfiles/settings`。日后切换档位只需运行 `dotfiles install --profile <档位>`（切到更精简的档位不会删除此前已安装的工具）。
+
+### 开箱终端体验
+
+- **Zsh 插件**（锁定提交并由 `zinit` 按需 / Turbo 加载）：`fzf-tab`、`fzf-tab-source`、`zsh-autosuggestions`、`zsh-history-substring-search`、`fast-syntax-highlighting`、`forgit`、`fzf-git.sh`、`zsh-you-should-use`。
+- **常用别名与增强**：
+  - 文件查看与列举：`ls` / `ll` / `la` / `tree` → `eza`；`cat` → `bat`
+  - 高频工具缩写：`vi` / `vim` → `nvim`；`lg` → `lazygit`；`lzd` → `lazydocker`；`man` → `tldr`
+  - 实用命令：`y`（启动 `yazi`，退出时自动切换 Shell 目录）、`iplocal`、`ipexternal`
+  - 交互增强：开启 Vi 编辑模式（`bindkey -v`），`Ctrl+T` / `Alt+C` 集成 `fzf` + `bat` / `eza` 预览
+- **Node.js 项目版本识别**：进入包含 `.nvmrc` 或 `.node-version` 的项目目录时，由 `mise` 自动切换对应版本（若本地尚未安装该版本，执行一次 `mise install` 即可）。
+- **速查手册**：仓库内置中文速查表供随时查阅 —— [LazyVim 速查表](dot_config/nvim/CHEATSHEET.zh-CN.md) · [Yazi 速查表](dot_config/yazi/CHEATSHEET.zh-CN.md)。
+
+## 🛠️ 日常命令
+
+### `dotfiles` 环境管理
+
+| 命令 | 用途 |
+| --- | --- |
+| `dotfiles install` | 按当前档位完整部署或修复环境（支持断点重跑） |
+| `dotfiles install config` | 重新同步配置文件（可配合 `--age-key` 启用或关闭私密配置） |
+| `dotfiles install tools\|plugins\|editor` | 按锁定版本单独安装或修复对应组件（`editor` 仅支持 `dev` 档） |
+| `dotfiles update tools\|plugins\|editor` | 刷新对应组件的仓库锁文件并安装更新（升级工具需先编辑 `tools/catalog.json`） |
+| `dotfiles doctor` | 离线检查工具链、`mise` 配置同步状态与 Zsh 启动是否正常 |
+
+> [!TIP]
+> 日常仅修改受管配置文件后直接运行 `chezmoi apply` 即可；`dotfiles install <组件>` 等单项命令会自动沿用本机已保存的档位。
+
+### `chezmoi` 配置操作
+
+| 命令 | 用途 |
+| --- | --- |
+| `chezmoi diff` | 预览本地配置与仓库模板之间的差异 |
+| `chezmoi apply` | 仅同步配置文件到 `$HOME`（不触发任何软件安装） |
+| `chezmoi update` | 拉取远程仓库更新并应用配置 |
+| `chezmoi edit <目标文件>` | 编辑受管配置文件，例如 `chezmoi edit ~/.config/zsh/aliases.zsh` |
+
+> GitHub CLI 登录请独立执行 `gh auth login`，公开下载与配置同步不依赖 GitHub 登录状态。
+
+## 🌐 网络代理
+
+### 安装与更新时使用临时代理
+
+`dotfiles` 会自动继承标准代理环境变量，也可以通过参数只为当前命令指定临时 HTTP(S) 代理（会自动传递给 `sudo apt-get`，不会写入配置文件）：
 
 ```bash
-bash install.sh --profile server --machine-type server
-bash install.sh --user-only --profile minimal
-bash install.sh --non-interactive --profile dev
+# 通过参数传入
+dotfiles install --proxy http://127.0.0.1:7897
+
+# 或从单行 URL 文件读取（避免在命令历史中暴露地址或凭据）
+dotfiles update plugins --proxy-file ~/.config/dotfiles/proxy
 ```
 
-默认按实际安装状态补齐 apt 包。普通用户需要 sudo 时从真实终端输入密码；root 直接安装。`--non-interactive` 不等待输入，权限或密钥不足立即失败。`--user-only` 跳过所有 apt 操作，必需的系统命令仍须预装；dev 还需要 C 编译器和 make。
-
-必需步骤失败会返回非零状态。修复网络或权限后重跑同一条命令即可；没有 run_once/run_onchange 成功缓存。重跑不会删除旧软件或私人配置。
-
-## 可选私密配置
-
-默认 `--secrets off`：公开配置完整可用，WSL 不需要密钥。现有代理密文保留在仓库，只有主动启用 age 时才部署：
+通过 `curl` 引导安装时，可在子 Shell 中临时导出代理变量，退出子 Shell 后即恢复原环境：
 
 ```bash
-bash install.sh --age-key-file /path/to/key.txt
-# 或已经安装过公开配置：
-dotfiles sync --age-key-file /path/to/key.txt
+(
+  export http_proxy=http://127.0.0.1:7897 https_proxy=http://127.0.0.1:7897
+  curl -fsSL https://raw.githubusercontent.com/Jerry-FaGe/dotfiles/main/dotfiles | bash -s -- install
+)
 ```
 
-先使用候选密钥校验实际密文，再原子替换本机密钥；无效密钥不会覆盖旧密钥。默认位置 `~/.config/chezmoi/key.txt`，可用 `--age-key-path /absolute/path` 改变，并同步写入 chezmoi 配置。已有密钥同样会验证。
+### 日常 Shell 代理开关
 
-密钥在交互环境缺失时只询问现有密钥文件路径，不要求在终端粘贴密钥内容。无终端时提供参数，或选择公开配置。
+```bash
+proxy on [URL]   # 开启代理
+proxy status     # 查看当前状态（自动隐藏账号密码与路径；直接运行 proxy 效果相同）
+proxy off        # 关闭代理并清除相关环境变量
+```
 
-编辑已经纳管的私密代理配置：
+不传参数调用 `proxy on` 时，按以下顺序自动查找代理地址：
+1. 本机配置文件 `~/.config/dotfiles/proxy`（纯文本单行 URL，建议权限 `600`）
+2. 可选的 `age` 加密私密配置（`~/.config/zsh/proxy.private.zsh`）
+3. **WSL 自动探测**：依次检测 `127.0.0.1` 与默认路由网关（`ip -4 route show default`）上的常见端口（`7897`、`7890`、`7891`）
+   - **Mirrored 模式**通常使用 `127.0.0.1` 即可；
+   - **NAT 模式**需在 Windows 代理客户端开启「允许局域网连接」。
+
+Zsh 启动时会打印一行代理状态提示，可在 `~/.config/zsh/local.zsh` 中加入 `export ZSH_PROXY_NOTICE=0` 关闭。
+
+## 🔐 个性化定制与私密配置
+
+### 本机私有扩展（不入库）
+
+- `~/.config/zsh/local.zsh`：放置仅属于当前机器的 `alias`、函数、`PATH` 或环境变量，`chezmoi` 会自动忽略此文件。
+- `~/.config/dotfiles/proxy`：保存仅当前机器使用的代理 URL。
+
+### 可选 `age` 加密配置
+
+公开配置默认无需密钥。如果需要同步仓库内的加密代理配置，可在初次安装或后续随时导入密钥：
+
+```bash
+# 安装时直接导入密钥
+./dotfiles install --age-key /path/to/key.txt
+
+# 或在已安装公开配置后单独启用
+dotfiles install config --age-key /path/to/key.txt
+```
+
+导入前会先用该密钥校验仓库密文，验证通过后才会以 `600` 权限保存到 `~/.config/chezmoi/key.txt`。
+
+编辑私密代理配置：
 
 ```bash
 chezmoi edit ~/.config/zsh/proxy.private.zsh
 chezmoi apply
 ```
 
-chezmoi 自动解密编辑并重新加密。私密代理配置使用一个字段，地址包含协议、主机和端口：
+文件内容为单行配置：
 
 ```zsh
 PROXY_URL='http://127.0.0.1:7897'
 ```
 
-`dotfiles sync --secrets off` 停止管理和加载该私密配置，保留本机已有文件。密码管理器集成尚未加入，可在需要更多共享秘密时追加。
+如需在某台机器停用私密配置，执行 `dotfiles install config --age-key off` 即可（会停止加载但保留本地已有文件）。
 
-## 日常命令
+## 🔧 维护与测试
 
-```bash
-chezmoi diff           # 配置预览
-chezmoi apply          # 只同步配置
-chezmoi update         # 拉取仓库并同步配置，不安装新工具版本
+### 升级工具版本
 
-dotfiles tools        # 安装/修复锁定工具，并同步 mise 配置使版本生效
-dotfiles sync         # 更新本机选择并同步配置
-dotfiles plugins      # 安装/修复锁定的 zinit 和 zsh 插件，并同步插件锁
-dotfiles plugins --update # 显式升级 zinit/插件，并更新仓库锁文件
-dotfiles doctor       # 检查工具、依赖和 shell 能否启动
-dotfiles shell        # 显式更改登录 shell
-dotfiles editor       # 重试/补齐 LazyVim 插件和开发工具
-dotfiles editor --update # 显式升级/新增编辑器插件，更新 parser 并记录锁文件
-```
-
-这些命令支持相同的临时代理参数。GitHub 登录单独运行 `gh auth login`；公开下载与配置同步不以登录为前提。shell 不再自动导出 gh token。
-
-切换档位建议运行 `bash install.sh --profile NAME`，同时处理系统依赖、用户工具和配置。切换到较小档位会改变选择，不自动卸载工具或删除已经部署的配置。
-
-## 插件与编辑器
-
-zinit 和插件提交记录在 `tools/zsh-plugins.lock`，部署到标准的 `~/.local/share/zinit/zinit.git` 和 `~/.local/share/zinit/plugins`。安装命令提前准备仓库，随后由 zinit 加载和调度插件。存在已跟踪文件的本地修改时安装命令会停止；zinit 自身生成的元数据和字节码不阻塞重跑。
-
-保留 zoxide 初始化缓存、fzf-tab 的文件预览回退和 tldr 专用预览布局。zoxide 缓存同时检查程序路径和时间戳，mise 切换版本后会重新生成。
-
-Tab 补全在首个提示符前就绪；autosuggestions、历史搜索和高亮用 Turbo `wait'0a'` / `wait'0b'` 调度，Git 辅助插件延后加载。`zinit times` 可以查看各插件的加载耗时。延迟加载改善的是提示符就绪时间，总耗时仍取决于插件和机器，不能仅凭使用 zinit 就认定更快。普通启动不自动下载缺失插件。`dotfiles plugins` 安装清单里的提交并同步插件锁；`dotfiles plugins --update` 查询上游新提交、更新锁文件并安装。新增插件时在清单添加名称、仓库、提交和入口；运行命令后重新打开 zsh，审查并提交锁文件差异。
-
-dev 档默认安装完整 LazyVim，继续使用官方 LazyVim 配置和 lazy.nvim；没有自制编辑器框架。Neovim 使用 tar 包，无 AppImage/FUSE 依赖。编辑器准备分为插件、Mason 工具、Treesitter parser 三个阶段，每阶段限时 15 分钟，等待安装完成并检查结果；失败后可重跑安装命令或 `dotfiles editor`。Mason 清单包含本地配置和已启用语言 extras 所需的 LSP。
-
-只有显式传入 `--skip-editor` 时才跳过本次编辑器准备；此时如果尚未安装插件，Neovim 会进入基础界面并提示 `dotfiles editor`。minimal/server 档默认不安装编辑器。
-
-普通启动不自动安装缺失插件、LSP 或 parser，也不自动刷新 Mason 仓库。主动执行 `:MasonUpdate`、`:MasonInstall`、`:TSInstall` 等命令仍可安装。`dotfiles editor` 先同步编辑器配置，再恢复锁定插件、补齐工具，并更新 parser 到当前插件要求的版本。新增语言/插件或升级时使用 `dotfiles editor --update`，成功后会把新的 `lazy-lock.json` 记录回仓库；普通部署只读取插件锁。
-
-用 `:LazyExtras` 增加语言后，先运行 `chezmoi add ~/.config/nvim/lazyvim.json` 记录选择，再执行 `dotfiles editor --update`。也可直接编辑仓库的 Lua 插件配置后执行该命令。继续使用 `:Lazy update` 时保留 LazyVim 原有的 parser 更新回调，完成后运行 `chezmoi add ~/.config/nvim/lazy-lock.json` 保存插件版本。Mason 包版本仍按其自身机制维护，`--update` 不强制重装已经存在的语言工具。
-
-CLI 版本及 zsh 插件提交固定；LazyVim 插件由 `lazy-lock.json` 固定。Mason 包和 Treesitter parser 有各自的上游安装机制，不应将本仓库理解成整个系统的逐字节复现。字体、终端图像支持、Docker daemon 和项目依赖也不由它安装。
-
-## 维护版本
+所有受管工具的版本与档位定义均集中于 [`tools/catalog.json`](tools/catalog.json)（`chezmoi` 与 `mise` 本身的引导版本定义在 [`scripts/bootstrap-versions.sh`](scripts/bootstrap-versions.sh)）：
 
 ```bash
-# 修改 tools/catalog.json 后：
-python3 scripts/generate-profiles.py
-dotfiles lock
-# 审查 tools/profiles/*/mise.toml 和 mise.lock 的差异
-
-dotfiles tools
-dotfiles doctor
+# 修改 tools/catalog.json 后执行：
+dotfiles update tools   # 重新生成各档位清单与 mise.lock，并安装当前档位
+dotfiles doctor         # 检查本地环境与锁文件一致性
 ```
 
-`tools/catalog.json` 是 CLI 版本和档位的唯一手工清单。三个档位的清单由生成器输出，锁文件由固定版本的 mise 生成；锁文件包含 Linux x64 的下载地址和 SHA256。`scripts/bootstrap-versions.sh` 单独固定 chezmoi、mise 及它们的校验值。
+> 完成后记得检查并提交更新后的 `tools/profiles/*` 文件。
 
-安装使用 `mise install --locked`。锁文件不等于离线安装：缓存缺失时仍要下载。Linux ARM、macOS、原生 Windows 需要额外平台锁和安装适配，目前入口会尽早拒绝不支持的平台。
+### 升级 Zsh / LazyVim 插件
 
-`dotfiles tools` 同步的范围是 mise 配置、mise 锁和本机选择；不会顺带覆盖其他 shell/编辑器配置。doctor 同时检查仓库清单与本机实际的 mise 配置，避免只确认“新版已下载”却仍选择旧版本。若更改了 apt 清单或需要应用整套仓库更新，运行 `bash install.sh`；它不会自动拉取或提交 Git 变更。
+- **Zsh 插件**：运行 `dotfiles update plugins` 更新 [`tools/zsh-plugins.lock`](tools/zsh-plugins.lock)，审查差异后提交。
+- **LazyVim 插件**：编辑 [`dot_config/nvim/`](dot_config/nvim) 中的配置，或在 Neovim 内通过 `:LazyExtras` 增删语言支持后运行 `chezmoi add ~/.config/nvim/lazyvim.json`，再执行 `dotfiles update editor` 更新并写回 `lazy-lock.json`。
 
-## 验证与结构
+### 运行本地测试
 
 ```bash
 bash check.sh
-# 不在 PATH 中时显式指定测试二进制：
+# 如 chezmoi 不在 PATH 中，可手动指定二进制路径：
 CHEZMOI_TEST_BIN=/path/to/chezmoi bash check.sh
 ```
 
-测试使用临时 HOME、假 sudo/apt 和测试密钥，不操作当前用户配置。CI 补充干净容器安装及重复运行。`check.sh` 检查生成清单、脚本语法、行为回归、所有档位/机器组合的模板、无密钥部署、重复 apply、ShellCheck（已安装时）。完整模板测试需要 chezmoi。
+`check.sh` 会在隔离的临时 `$HOME` 中检查生成清单、Bash/Zsh 语法、ShellCheck、模板渲染与离线回归测试，不会修改当前用户环境。验证记录包括[新机容器部署](docs/validation-2026-11-29.md)、[旧环境隔离迁移](docs/validation-migration-2026-12-03.md)和[实际 WSL 迁移](docs/validation-wsl-migration-2026-12-03.md)，各自记录了对应版本及覆盖范围。
 
-[最新 Ubuntu 容器功能验证记录](docs/validation-2026-11-29.md) 包含真实 sudo 交互、加解密、断网使用、重复部署，以及下载中断暴露的问题和修复；[首次部署验证](docs/validation-2026-11-28.md) 保留较早版本的记录。
+## 📁 仓库结构
 
 ```text
-install.sh                     独立下载/克隆入口
-scripts/dotfiles               分阶段命令入口
-scripts/lib.sh                 代理、提权、校验下载
-scripts/bootstrap-versions.sh  引导工具版本与 SHA256
-scripts/generate-profiles.py   从版本清单生成档位
-scripts/nvim-install.lua       编辑器依赖安装与结果验证
-tools/catalog.json            工具与系统依赖清单
-tools/profiles/*/              mise.toml、mise.lock、包列表
-tools/zsh-plugins.lock         zsh 插件提交
-dot_config/、dot_zshrc.tmpl     chezmoi 配置源
-tests/                        隔离行为测试
+dotfiles/
+├── dotfiles                      # 仓库、远程安装与日常管理共用的入口
+├── check.sh                      # 离线测试与语法检查入口
+├── dot_zshrc.tmpl                # Zsh 主入口模板
+├── dot_config/                   # 受 chezmoi 管理的配置源（同步至 ~/.config/）
+│   ├── zsh/                      # 模块化 Zsh 配置（env、options、aliases、plugins、proxy 等）
+│   ├── nvim/                     # LazyVim 配置与中文速查表
+│   ├── yazi/                     # Yazi 配置与中文速查表
+│   ├── mise/                     # mise 配置与锁文件模板
+│   ├── starship.toml             # Starship 提示符配置
+│   ├── tealdeer/                 # tldr 配置
+│   └── gh/                       # GitHub CLI 配置
+├── dot_local/bin/                # 生成 ~/.local/bin/dotfiles 可执行入口
+├── scripts/
+│   ├── deploy.sh                 # 安装阶段和组件操作
+│   ├── lib.sh                    # sudo 提权、mise 调用与校验下载等公共函数
+│   ├── bootstrap-versions.sh     # chezmoi 与 mise 引导版本及 SHA256
+│   ├── generate-profiles.py      # 从 catalog.json 生成各档位清单
+│   ├── nvim-install.lua          # LazyVim / Mason / Treesitter 无人值守安装
+│   ├── update-zsh-lock.py        # 升级并原子更新 zsh-plugins.lock
+│   └── retire-legacy.py          # 一次性旧工具清理（默认仅预览）
+├── tools/
+│   ├── catalog.json              # 工具版本、apt 依赖与档位定义总表
+│   ├── zsh-plugins.lock          # Zsh 插件仓库与锁定 commit
+│   └── profiles/                 # 自动生成的 minimal / server / dev 清单与锁文件
+├── tests/                        # 隔离单元测试与编辑器升级测试
+└── docs/                         # 重构对比与容器功能验证记录
 ```
-
-当前支持标准 HOME 下的配置布局（`~/.config`），缓存/工具数据目录可遵循 XDG。Windows checkout 中的脚本通过 `.gitattributes` 固定为 LF，方便从 WSL 执行。

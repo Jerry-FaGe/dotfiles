@@ -7,11 +7,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def generate(check=False):
+def generate(profiles_dir, check=False):
     catalog = json.loads((ROOT / "tools/catalog.json").read_text())
     stale = []
     for profile, groups in catalog["profiles"].items():
-        directory = ROOT / "tools/profiles" / profile
+        directory = profiles_dir / profile
         tools = {name: item for name, item in catalog["tools"].items() if item["group"] in groups}
         packages = [package for group in groups for package in catalog["apt"][group]]
         files = {
@@ -40,4 +40,6 @@ def generate(check=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
-    generate(parser.parse_args().check)
+    parser.add_argument("--output", type=Path, default=ROOT / "tools/profiles")
+    args = parser.parse_args()
+    generate(args.output, args.check)

@@ -1,30 +1,15 @@
-{{- $machine := env "DOTFILES_MACHINE_TYPE" | default (get . "machine_type") -}}
-{{- if not $machine -}}
-{{-   $machine = "server" -}}
-{{-   if eq .chezmoi.os "linux" -}}
-{{-     if contains "microsoft" (lower .chezmoi.kernel.osrelease) -}}
-{{-       $machine = "wsl" -}}
-{{-     else if or (env "XDG_CURRENT_DESKTOP") (env "DESKTOP_SESSION") -}}
-{{-       $machine = "desktop" -}}
-{{-     end -}}
-{{-   end -}}
-{{- end -}}
 {{- $profile := env "DOTFILES_PROFILE" | default (get . "profile") | default "dev" -}}
 {{- $secrets := env "DOTFILES_SECRETS" | default (get . "secrets") | default "off" -}}
-{{- $keyPath := env "DOTFILES_AGE_KEY_PATH" | default (get . "age_key_path") | default (joinPath .chezmoi.homeDir ".config/chezmoi/key.txt") -}}
 {{- if not (has $profile (list "minimal" "server" "dev")) -}}{{ fail "invalid dotfiles profile" }}{{- end -}}
-{{- if not (has $machine (list "wsl" "server" "desktop")) -}}{{ fail "invalid machine type" }}{{- end -}}
 {{- if not (has $secrets (list "off" "age")) -}}{{ fail "invalid secrets mode" }}{{- end -}}
 sourceDir = {{ .chezmoi.sourceDir | quote }}
 
 {{ if eq $secrets "age" -}}
 encryption = "age"
 [age]
-    identity = {{ $keyPath | quote }}
+    identity = {{ joinPath .chezmoi.homeDir ".config/chezmoi/key.txt" | quote }}
     recipient = "age1zm7h53lxqmaczhhdejc07935ula0ym7405mckadxpa9l93dgjc7skrwtek"
 {{ end }}
 [data]
-    machine_type = {{ $machine | quote }}
     profile = {{ $profile | quote }}
     secrets = {{ $secrets | quote }}
-    age_key_path = {{ $keyPath | quote }}

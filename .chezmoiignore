@@ -2,7 +2,7 @@
 README.md
 .gitignore
 LICENSE
-install.sh
+/dotfiles
 check.sh
 .gitattributes
 scripts/
@@ -29,6 +29,10 @@ Thumbs.db
 .config/zsh/local.zsh
 .config/dotfiles/proxy
 
+{{ if eq (env "DOTFILES_DEFER_MISE") "1" }}
+# Bootstrap activates global tool versions after their installation succeeds.
+.config/mise/
+{{ end }}
 {{ if ne (get . "secrets" | default "off") "age" }}
 .config/zsh/proxy.private.zsh
 .config/zsh/proxy.private.zsh.age

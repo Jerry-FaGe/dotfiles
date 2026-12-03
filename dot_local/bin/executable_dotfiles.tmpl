@@ -1,2 +1,2 @@
 #!/usr/bin/env bash
-exec bash '{{ joinPath .chezmoi.sourceDir "scripts/dotfiles" | replace "'" "'\\''" }}' "$@"
+exec bash '{{ joinPath .chezmoi.sourceDir "dotfiles" | replace "'" "'\\''" }}' "$@"

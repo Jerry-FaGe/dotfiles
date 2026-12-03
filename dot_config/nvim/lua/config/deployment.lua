@@ -1,4 +1,4 @@
--- Normal editing uses installed dependencies. dotfiles editor performs downloads.
+-- Normal editing uses installed dependencies. dotfiles install editor performs downloads.
 local treesitter = {
   "nvim-treesitter/nvim-treesitter",
   opts = function(_, opts)

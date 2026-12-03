@@ -1,4 +1,4 @@
--- Executed by dotfiles editor in a fresh Neovim process for each phase.
+-- Executed by dotfiles install editor in a fresh Neovim process for each phase.
 -- Neovim can exit zero after a failed :command; explicitly fail on any error here.
 local function options(name)
   local plugin = assert(require("lazy.core.config").plugins[name], "Missing plugin: " .. name)
@@ -30,7 +30,7 @@ local function provision()
     else
       for name, plugin in pairs(config.plugins) do
         if not plugin._.is_local then
-          assert(lock[name], "Plugin is not pinned: " .. name .. ". Run: dotfiles editor --update")
+          assert(lock[name], "Plugin is not pinned: " .. name .. ". Run: dotfiles update editor")
           local head = git.info(plugin.dir)
           if not head or head.commit ~= lock[name].commit then
             table.insert(restore, name)
