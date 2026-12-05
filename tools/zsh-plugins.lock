@@ -1,5 +1,6 @@
 # name repository commit entrypoint
 zinit zdharma-continuum/zinit d7b10fcab51ea034aa7df5d241604b3e6bf46449 zinit.zsh
+completions zsh-users/zsh-completions b5956035a7307e7e0a87a2f2937ad9c715cca72e zsh-completions.plugin.zsh
 fzf-tab Aloxaf/fzf-tab 24105b15714bfec37989ed5c5b6e60f572253019 fzf-tab.plugin.zsh
 fzf-tab-source Freed-Wu/fzf-tab-source 3253ab5afa76cadd944a2775eb750321a64f6b8b fzf-tab-source.plugin.zsh
 highlight zdharma-continuum/fast-syntax-highlighting 4672ad5dd9ad68a7effc1476d65afb7c584ce2b3 fast-syntax-highlighting.plugin.zsh
