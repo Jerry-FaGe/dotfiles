@@ -100,12 +100,15 @@ print -r -- "cd-preview|$preview"
         self.assertIn("sources/git-checkout.zsh", output["git-preview"])
         self.assertTrue(output["cd-preview"].startswith("eza "))
 
-    def test_first_prompt_has_suggestions_highlighting_and_completions(self):
+    def test_first_prompt_has_suggestions_highlighting_completions_and_autopair(self):
         # Generated completions must still win over the extra collection.
         generated = self.home / ".local/share/zsh/site-functions"
         generated.mkdir(parents=True)
         (generated / "_node").write_text("#compdef node\nreturn 0\n")
-        (self.home / ".zsh_history").write_text("echo dotfiles-history-fixture\n")
+        (self.home / ".zsh_history").write_text('echo dotfiles-history-fixture\necho "paired" history-fixture\n')
+        (self.home / "autopair-fixture.txt").touch()
+        (self.home / "autopair with spaces.txt").touch()
+        (self.home / "autopair-dir").mkdir()
         (self.home / ".zshrc").write_text(r'''
 PROMPT='DOTFILES_READY> '
 RPROMPT=''
@@ -116,8 +119,10 @@ _dotfiles_test_probe() {
   print -r -- "PROBE_NODE=${_comps[node]}"
   print -r -- "PROBE_NODE_SOURCE=${node_sources[1]}"
   print -r -- "PROBE_TAB=$(bindkey -M viins '^I')"
+  print -r -- "PROBE_MAIN=$(bindkey -lL main)"
   print -r -- "PROBE_HISTORY=$(bindkey -M vicmd k)"
   print -r -- "PROBE_GIT_HIGHLIGHT=${widgets[autosuggest-orig-1-fzf-git-files-widget]}"
+  print -r -- "PROBE_PAIR_HIGHLIGHT=${widgets[autosuggest-orig-1-autopair-insert]}"
   print -r -- 'PROBE_DONE'
   zle redisplay
 }
@@ -126,6 +131,23 @@ for module in options history keys plugin-manager completion plugins; do
   source "$DOTFILES_TEST_SOURCE/$module.zsh"
 done
 bindkey '^X^Z' dotfiles-test-probe
+_dotfiles_test_reset() {
+  BUFFER=''
+  POSTDISPLAY=''
+  zle vi-insert
+}
+_dotfiles_test_buffer() {
+  print -r -- "$CURSOR|$KEYMAP|$BUFFER" > "$HOME/buffer-probe"
+  print -r -- 'BUFFER_PROBE_DONE'
+  zle redisplay
+}
+zle -N dotfiles-test-reset _dotfiles_test_reset
+zle -N dotfiles-test-buffer _dotfiles_test_buffer
+for keymap in viins vicmd; do
+  bindkey -M "$keymap" '^X^U' dotfiles-test-reset
+  bindkey -M "$keymap" '^X^B' dotfiles-test-buffer
+done
+cd "$HOME"
 ''')
         master, slave = pty.openpty()
         process = subprocess.Popen(["zsh", "-di"], env=self.env, stdin=slave, stdout=slave,
@@ -155,8 +177,47 @@ bindkey '^X^Z' dotfiles-test-probe
             self.assertIn("PROBE_NODE=_node", text)
             self.assertIn(f"PROBE_NODE_SOURCE={generated}/_node", text)
             self.assertIn('PROBE_TAB="^I" fzf-tab-complete', text)
+            self.assertIn('PROBE_MAIN=bindkey -A viins main', text)
             self.assertIn('PROBE_HISTORY="k" history-substring-search-up', text)
             self.assertIn("PROBE_GIT_HIGHLIGHT=user:_zsh_highlight_widget_", text)
+            self.assertIn("PROBE_PAIR_HIGHLIGHT=user:_zsh_highlight_widget_", text)
+
+            def check_edit(keys, expected, cursor, keymap="viins", suggestion=None):
+                nonlocal output
+                output = b""
+                os.write(master, b"\x18\x15" + keys)
+                if suggestion:
+                    read_until(suggestion.encode())
+                os.write(master, b"\x18\x02")
+                read_until(b"BUFFER_PROBE_DONE")
+                fields = (self.home / "buffer-probe").read_text().rstrip("\n").split("|", 2)
+                self.assertEqual(fields[2], expected)
+                self.assertEqual(fields[0], str(cursor))
+                self.assertIn(fields[1], ("viins", "main") if keymap == "viins" else (keymap,))
+
+            for opening, closing in ('()', '[]', '{}', '""', "''", '``'):
+                with self.subTest(pair=opening + closing):
+                    check_edit(('echo ' + opening).encode(), 'echo ' + opening + closing, 6)
+                    check_edit(('echo ' + opening + closing).encode(), 'echo ' + opening + closing, 7)
+                    check_edit(('echo ' + opening).encode() + b"\x7f", 'echo ', 5)
+            check_edit(b'echo "\x08', 'echo ', 5)
+            check_edit(b'echo "\x17', 'echo ', 5)
+            check_edit(b'echo [ ', 'echo [  ]', 7)
+            check_edit(b'echo [ \x7f', 'echo []', 6)
+            check_edit(b'echo \\"', 'echo \\"', 7)
+            # Completion must preserve the automatically inserted closing quote.
+            check_edit(b'cat "autopair-fi\t', 'cat "autopair-fixture.txt"', 25)
+            check_edit(b"cat 'autopair-fi\t", "cat 'autopair-fixture.txt'", 25)
+            check_edit(b'cat "autopair with spa\t', 'cat "autopair with spaces.txt"', 29)
+            check_edit(b'cat autopair-fi\t', 'cat autopair-fixture.txt ', 25)
+            check_edit(b'cat autopair-fi\tx', 'cat autopair-fixture.txt x', 26)
+            check_edit(b'cat "no-such-fixture\t', 'cat "no-such-fixture"', 20)
+            check_edit(b'cd "autopair-di\t', 'cd "autopair-dir/"', 17)
+            check_edit(b'echo "\x1b', 'echo ""', 5, keymap="vicmd")
+            check_edit(b'echo "\x1bahello"', 'echo "hello"', 12)
+            # Pasting a balanced string must not add another set of delimiters.
+            check_edit(b'\x1b[200~echo "pasted"\x1b[201~', 'echo "pasted"', 13)
+            check_edit(b'echo "paired"', 'echo "paired"', 13, suggestion='history-fixture')
             self.assertFalse(self.network_log.exists(), "Shell startup attempted a download")
             theme = self.home / ".local/share/zinit/plugins/zdharma-continuum---fast-syntax-highlighting/share/free_theme.zsh"
             self.assertEqual((self.home / ".cache/fsh/secondary_theme.zsh").read_bytes(),

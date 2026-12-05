@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | 配置管理 | [chezmoi](https://www.chezmoi.io/) | 跨机器同步配置文件、模板渲染，支持可选 `age` 密文 |
 | 工具链管理 | [mise](https://mise.jdx.dev/) | 统一管理 CLI 工具与 Node.js，基于锁文件复现版本并校验 SHA256 |
-| Shell | `zsh` + [zinit](https://github.com/zdharma-continuum/zinit) | 模块化配置 + Turbo 延迟加载，预配 8 个交互插件和额外命令补全 |
+| Shell | `zsh` + [zinit](https://github.com/zdharma-continuum/zinit) | 模块化配置 + Turbo 延迟加载，预配 9 个交互插件和额外命令补全 |
 | 提示符 | [Starship](https://starship.rs/) | 跨平台终端提示符，开箱呈现 Git、语言版本与耗时状态 |
 | 编辑器 | Neovim + [LazyVim](https://www.lazyvim.org/) | `dev` 档默认安装，内置常用语言 Extras、Mason 与 Treesitter |
 | 文件管理 | [Yazi](https://yazi-rs.github.io/) | 终端文件管理器，支持 `y` 命令退出时同步 Shell 工作目录 |
@@ -78,7 +78,8 @@ curl -fsSL https://raw.githubusercontent.com/Jerry-FaGe/dotfiles/main/dotfiles |
 
 ### 开箱终端体验
 
-- **Zsh 插件**（锁定提交并由 `zinit` 同步 / Turbo 加载）：`fzf-tab`、`fzf-tab-source`、`zsh-autosuggestions`、`zsh-history-substring-search`、`fast-syntax-highlighting`、`forgit`、`fzf-git.sh`、`zsh-you-should-use`。
+- **Zsh 插件**（锁定提交并由 `zinit` 同步 / Turbo 加载）：`fzf-tab`、`fzf-tab-source`、`zsh-autopair`、`zsh-autosuggestions`、`zsh-history-substring-search`、`fast-syntax-highlighting`、`forgit`、`fzf-git.sh`、`zsh-you-should-use`。
+- **符号配对**：Vi 插入模式下自动补齐括号、引号和反引号；重复输入闭合符号会跳过，空配对按退格会一起删除。保留 `fzf-tab` 的 Tab 补全。
 - **命令补全**：`zsh-completions` 补充 `age`、`node` 等命令的补全定义，保留系统和工具自身生成的补全优先级。
 - **常用别名与增强**：
   - 文件查看与列举：`ls` / `ll` / `la` / `tree` → `eza`；`cat` → `bat`

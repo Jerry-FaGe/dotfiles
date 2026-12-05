@@ -3,6 +3,7 @@ zinit zdharma-continuum/zinit d7b10fcab51ea034aa7df5d241604b3e6bf46449 zinit.zsh
 completions zsh-users/zsh-completions b5956035a7307e7e0a87a2f2937ad9c715cca72e zsh-completions.plugin.zsh
 fzf-tab Aloxaf/fzf-tab 24105b15714bfec37989ed5c5b6e60f572253019 fzf-tab.plugin.zsh
 fzf-tab-source Freed-Wu/fzf-tab-source 3253ab5afa76cadd944a2775eb750321a64f6b8b fzf-tab-source.plugin.zsh
+autopair hlissner/zsh-autopair 449a7c3d095bc8f3d78cf37b9549f8bb4c383f3d autopair.zsh
 highlight zdharma-continuum/fast-syntax-highlighting 4672ad5dd9ad68a7effc1476d65afb7c584ce2b3 fast-syntax-highlighting.plugin.zsh
 autosuggestions zsh-users/zsh-autosuggestions 85919cd1ffa7d2d5412f6d3fe437ebdbeeec4fc5 zsh-autosuggestions.zsh
 history zsh-users/zsh-history-substring-search a0bdb0d47dbaba31dba2db7af8c48a5d9c74049a zsh-history-substring-search.zsh

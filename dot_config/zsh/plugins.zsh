@@ -15,6 +15,14 @@ _dotfiles_history_bindings() {
   bindkey -M vicmd j history-substring-search-down
 }
 
+_dotfiles_fzf_tab_apply() {
+  _fzf-tab-apply "$@"
+  # fzf-tab forces a separator inside paired quotes. Let Zsh handle quoted
+  # suffixes so completing "file" never changes the filename to "file ".
+  [[ -z $compstate[quote] ]] || compstate[insert]=${compstate[insert]% }
+  return 0
+}
+
 if (( ${+functions[zinit]} )); then
   local name repo revision entry highlight_cache highlight_theme
   local -a plugin_ices
@@ -23,8 +31,9 @@ if (( ${+functions[zinit]} )); then
     [[ -r "${ZINIT[PLUGINS_DIR]}/${repo//\//---}/$entry" ]] || continue
     plugin_ices=(lucid ver"$revision" pick"$entry")
     case "$name" in
-      # Tab completion must work as soon as the first prompt is ready.
-      fzf-tab|fzf-tab-source) ;;
+      # Completion and paired editing must work at the first prompt.
+      # Autopair binds Vi insert widgets after compinit, before highlighting.
+      fzf-tab|fzf-tab-source|autopair) ;;
       history) plugin_ices+=(wait'0a' atload'_dotfiles_history_bindings') ;;
       fzf-git) plugin_ices+=(wait'0a') ;;
       # Highlight after widgets and bindings have been installed.
@@ -48,6 +57,9 @@ if (( ${+functions[zinit]} )); then
     zinit ice "${plugin_ices[@]}"
     zinit light "$repo"
   done < "$HOME/.config/zsh/plugins.lock"
+  if (( ${+functions[autopair-init]} && ${+functions[_fzf-tab-apply]} )); then
+    zle -C _fzf-tab-apply complete-word _dotfiles_fzf_tab_apply
+  fi
 fi
 
 () {
