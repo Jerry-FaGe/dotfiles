@@ -7,6 +7,7 @@ $os\
 $directory\
 $git_branch\
 $git_status\
+$git_state\
 $fill\
 $status\
 $cmd_duration\
@@ -221,7 +222,7 @@ symbol = "󰆥 "
 symbol = " "
 
 [nodejs]
-format = '[ ](bold green)[$symbol($version)]($style) '
+format = '[$symbol($version)]($style) '
 symbol = " "
 style = 'bright-purple'
 detect_files = ['package.json', '.node-version', '.nvmrc']
