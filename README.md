@@ -146,6 +146,18 @@ proxy status     # 查看当前状态（自动隐藏账号密码与路径；直�
 proxy off        # 关闭代理并清除相关环境变量
 ```
 
+自动启用按机器独立设置，默认关闭：
+
+```zsh
+proxy auto on      # 以后打开交互式 Zsh 时自动启用代理
+proxy auto off     # 关闭自动启用
+proxy auto status  # 查看本机的自动启用开关；proxy auto 效果相同
+```
+
+`proxy auto` 只修改启动偏好；当前会话仍用 `proxy on` / `proxy off` 控制。例如立即启用并记住偏好，依次运行 `proxy auto on` 和 `proxy on`。关闭时可依次运行 `proxy auto off` 和 `proxy off`，避免新 Shell 继承当前会话已有的代理变量。
+
+开关以权限 `600` 保存在本机 `~/.config/dotfiles/proxy-auto`，由 chezmoi 忽略；各机器调整不会修改仓库、产生 `chezmoi diff`，也不会被 `chezmoi apply` 覆盖。自动启用沿用下面的地址查找顺序，保留从父进程继承的代理变量；找不到地址时提示错误并继续启动终端。非交互脚本不会读取此开关，也不会启动代理客户端或系统服务。
+
 不传参数调用 `proxy on` 时，按以下顺序自动查找代理地址：
 1. 本机配置文件 `~/.config/dotfiles/proxy`（纯文本单行 URL，建议权限 `600`）
 2. 可选的 `age` 加密私密配置（`~/.config/zsh/proxy.private.zsh`）
@@ -161,6 +173,7 @@ Zsh 启动时会打印一行代理状态提示，可在 `~/.config/zsh/local.zsh
 
 - `~/.config/zsh/local.zsh`：放置仅属于当前机器的 `alias`、函数、`PATH` 或环境变量，`chezmoi` 会自动忽略此文件。
 - `~/.config/dotfiles/proxy`：保存仅当前机器使用的代理 URL。
+- `~/.config/dotfiles/proxy-auto`：由 `proxy auto on/off` 保存本机自动启用偏好，不随 dotfiles 同步。
 
 ### 可选 `age` 加密配置
 

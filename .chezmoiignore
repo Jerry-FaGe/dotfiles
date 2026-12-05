@@ -28,6 +28,8 @@ Thumbs.db
 # 本机私有 shell 扩展，不随 dotfiles 同步
 .config/zsh/local.zsh
 .config/dotfiles/proxy
+.config/dotfiles/proxy-auto
+.config/dotfiles/.proxy-auto.*
 
 {{ if eq (env "DOTFILES_DEFER_MISE") "1" }}
 # Bootstrap activates global tool versions after their installation succeeds.

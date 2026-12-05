@@ -1,5 +1,5 @@
 # Explicit URL > local private file > optional age config > WSL autodetection.
-# No network calls are made until the proxy is explicitly invoked.
+# WSL probes only run on explicit activation or locally enabled autostart.
 _dotfiles_proxy_on() {
   local proxy_url="${1:-}" cfg="${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/proxy"
   if [[ -z "$proxy_url" && -r "$cfg" ]]; then
@@ -59,12 +59,50 @@ _dotfiles_proxy_status() {
   done
   print -r -- "no_proxy=${no_proxy:-${NO_PROXY:-<unset>}}"
 }
+_dotfiles_proxy_auto_enabled() {
+  local cfg="${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/proxy-auto"
+  # Read data, never source this machine-local preference as shell code.
+  [[ -f "$cfg" && -r "$cfg" && "$(<"$cfg")" == on ]]
+}
+_dotfiles_proxy_auto() {
+  local action="${1:-status}"
+  case "$action" in
+    status)
+      if _dotfiles_proxy_auto_enabled; then
+        print 'Proxy autostart: on'
+      else
+        print 'Proxy autostart: off'
+      fi
+      ;;
+    on|off)
+      (
+        umask 077
+        local directory="${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles" temporary
+        command mkdir -p -- "$directory" || exit 1
+        temporary=$(command mktemp "$directory/.proxy-auto.XXXXXX") || exit 1
+        trap 'command rm -f -- "$temporary"' EXIT
+        print -r -- "$action" >| "$temporary" &&
+          command mv -f -- "$temporary" "$directory/proxy-auto"
+      ) || return 1
+      print -r -- "Proxy autostart: $action (applies to new interactive shells)"
+      ;;
+    *) print -u2 'Usage: proxy auto [on|off|status]'; return 2 ;;
+  esac
+}
+_dotfiles_proxy_autostart() {
+  _dotfiles_proxy_auto_enabled || return 0
+  # Respect an explicitly inherited proxy, including partial per-protocol setups.
+  [[ -z "${http_proxy:-}${https_proxy:-}${all_proxy:-}${HTTP_PROXY:-}${HTTPS_PROXY:-}${ALL_PROXY:-}" ]] || return 0
+  # A missing proxy must not prevent the shell from starting.
+  _dotfiles_proxy_on >/dev/null || return 0
+}
 proxy() {
   case "$#/${1:-status}" in
     0/status|1/status) _dotfiles_proxy_status ;;
     1/on|2/on) _dotfiles_proxy_on "${2:-}" ;;
     1/off) _dotfiles_proxy_off ;;
-    *) print -u2 'Usage: proxy on [URL] | off | status'; return 2 ;;
+    1/auto|2/auto) _dotfiles_proxy_auto "${2:-status}" ;;
+    *) print -u2 'Usage: proxy on [URL] | off | status | auto [on|off|status]'; return 2 ;;
   esac
 }
 _proxy_startup_notice() {

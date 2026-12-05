@@ -606,6 +606,91 @@ fi''')
         for hidden in ("fixture-user", "fixture-value", "secret-path"):
             self.assertNotIn(hidden, result.stdout)
 
+    @unittest.skipUnless(CHEZMOI, "Requires chezmoi")
+    def test_proxy_auto_is_local_persistent_and_preserves_session_overrides(self):
+        self.env.update(DOTFILES_PROFILE="minimal", DOTFILES_SECRETS="off", ZDOTDIR=str(self.home))
+        self.assert_ok(self.chezmoi("init", "--promptDefaults"))
+        self.assert_ok(self.chezmoi("apply"))
+        directory = self.home / ".config/dotfiles"
+        flag = directory / "proxy-auto"
+        url = "http://fixture-user:fixture-secret@127.0.0.1:7897/fixture-path"
+        (directory / "proxy").write_text(url + "\n")
+        self.env["TEST_PROXY_URL"] = url
+        for command in ("ip", "timeout", "curl", "wget"):
+            self.stub(command, 'echo unexpected-network >> "$CALL_LOG"; exit 99')
+
+        def shell(script, env=None):
+            result = self.run_command(["zsh", "-ic", script], env=env)
+            self.assert_ok(result)
+            for hidden in ("fixture-user", "fixture-secret", "fixture-path"):
+                self.assertNotIn(hidden, result.stdout + result.stderr)
+            return result
+
+        self.assertIn("Proxy autostart: off", shell('proxy auto; [[ -z $https_proxy ]]').stdout)
+        self.assertFalse(flag.exists())
+        shell('umask 0022; test_umask=$(umask); proxy auto on; [[ $(umask) == $test_umask && -z $https_proxy ]]')
+        self.assertEqual(flag.read_text(), "on\n")
+        self.assertEqual(flag.stat().st_mode & 0o777, 0o600)
+        self.assertIn("Proxy autostart: on", shell('[[ $https_proxy == $TEST_PROXY_URL ]] && proxy auto status').stdout)
+        shell('proxy off; [[ -z $https_proxy ]]')
+        self.assertEqual(flag.read_text(), "on\n")
+        shell('[[ $https_proxy == $TEST_PROXY_URL ]]')
+
+        inherited = dict(self.env, HTTPS_PROXY="http://127.0.0.1:8888", NO_PROXY="example.test")
+        shell('[[ $HTTPS_PROXY == http://127.0.0.1:8888 && -z $https_proxy && $NO_PROXY == example.test ]]',
+              env=inherited)
+        self.assert_ok(self.run_command(["zsh", "-c", '[[ -z $https_proxy ]]']))
+
+        # Per-machine startup scripts still have the final say.
+        local = self.home / ".config/zsh/local.zsh"
+        local.write_text('proxy off >/dev/null\n')
+        shell('[[ -z $https_proxy ]]')
+        local.unlink()
+        for state in ("on", "off"):
+            shell(f'proxy auto {state}; [[ $https_proxy == $TEST_PROXY_URL ]]')
+            self.assertEqual(flag.read_text(), state + "\n")
+            self.assert_ok(self.chezmoi("apply"))
+            self.assertEqual(flag.read_text(), state + "\n")
+            diff = self.chezmoi("diff")
+            self.assert_ok(diff)
+            self.assertEqual(diff.stdout, "")
+        self.assertIn("Proxy autostart: off", shell('proxy auto status; [[ -z $https_proxy ]]').stdout)
+        self.assertFalse(self.log.exists())
+        self.assertEqual(list(directory.glob(".proxy-auto.*")), [])
+
+    @unittest.skipUnless(CHEZMOI, "Requires chezmoi")
+    def test_proxy_auto_rejects_bad_arguments_and_missing_proxy_does_not_break_startup(self):
+        self.env.update(DOTFILES_PROFILE="minimal", DOTFILES_SECRETS="off", ZDOTDIR=str(self.home))
+        self.assert_ok(self.chezmoi("init", "--promptDefaults"))
+        self.assert_ok(self.chezmoi("apply"))
+        flag = self.home / ".config/dotfiles/proxy-auto"
+        # A malformed local preference is data, never executable shell code.
+        invalid = 'on\ntouch "$CALL_LOG"\n'
+        flag.write_text(invalid)
+        for args in ("auto status", "auto", "auto invalid", "auto on extra"):
+            result = self.run_command(["zsh", "-ic", f"proxy {args}"])
+            self.assertEqual(result.returncode, 2 if args in ("auto invalid", "auto on extra") else 0)
+            self.assertEqual(flag.read_text(), invalid)
+            self.assertFalse(self.log.exists())
+        self.assertIn("Proxy autostart: off", self.run_command(["zsh", "-ic", "proxy auto status"]).stdout)
+
+        # WSL fallback is bounded and offline in this fixture.
+        for command in ("ip", "timeout"):
+            self.stub(command, "exit 1")
+        flag.write_text("on\n")
+        result = self.run_command(["zsh", "-ic", '[[ -z $https_proxy ]] && print SHELL_READY'])
+        self.assert_ok(result)
+        self.assertIn("SHELL_READY", result.stdout)
+        self.assertIn("No usable proxy", result.stderr)
+        self.assertEqual(flag.read_text(), "on\n")
+
+        # A failed save preserves the previous setting and removes its temp file.
+        self.stub("mv", "exit 1")
+        result = self.run_command(["zsh", "-ic", "proxy auto off"])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(flag.read_text(), "on\n")
+        self.assertEqual(list(flag.parent.glob(".proxy-auto.*")), [])
+
     def test_zoxide_cache_reuses_output_and_invalidates_on_path_change(self):
         self.stub("zoxide", 'echo generated >> "$CALL_LOG"; echo "typeset -g ZOXIDE_FIXTURE=loaded"')
         self.env["PLUGIN_SCRIPT"] = str(ROOT / "dot_config/zsh/plugins.zsh")
