@@ -4,6 +4,7 @@ from pathlib import Path
 import pty
 import select
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
@@ -45,9 +46,18 @@ class ZshIntegrationTests(unittest.TestCase):
         for relative in self.repositories:
             shutil.copytree(PLUGIN_HOME / relative, self.home / ".local/share/zinit" / relative,
                             ignore=shutil.ignore_patterns(".git", "*.zwc", ".zinit-meta"))
+        # Cold-cache startup must not download anything, even with curl installed.
+        self.network_log = self.home / "network.log"
+        stub_bin = self.home / "bin"
+        stub_bin.mkdir()
+        for command in ("curl", "wget"):
+            stub = stub_bin / command
+            stub.write_text('#!/bin/sh\nprintf "%s\\n" "$0" >> "$DOTFILES_TEST_NETWORK_LOG"\nexit 99\n')
+            stub.chmod(0o755)
         self.env = {key: value for key, value in os.environ.items()
-                    if not key.startswith(("ZINIT", "ZSH", "XDG_", "MISE_"))}
-        self.env.update(HOME=str(self.home), ZDOTDIR=str(self.home), PATH="/usr/bin:/bin",
+                    if not key.startswith(("ZINIT", "ZSH", "XDG_", "MISE_", "FAST_"))}
+        self.env.update(HOME=str(self.home), ZDOTDIR=str(self.home), PATH=f"{stub_bin}:/usr/bin:/bin",
+                        DOTFILES_TEST_NETWORK_LOG=str(self.network_log),
                         XDG_CONFIG_HOME=str(self.home / ".config"),
                         XDG_DATA_HOME=str(self.home / ".local/share"),
                         XDG_CACHE_HOME=str(self.home / ".cache"),
@@ -147,12 +157,16 @@ bindkey '^X^Z' dotfiles-test-probe
             self.assertIn('PROBE_TAB="^I" fzf-tab-complete', text)
             self.assertIn('PROBE_HISTORY="k" history-substring-search-up', text)
             self.assertIn("PROBE_GIT_HIGHLIGHT=user:_zsh_highlight_widget_", text)
+            self.assertFalse(self.network_log.exists(), "Shell startup attempted a download")
+            theme = self.home / ".local/share/zinit/plugins/zdharma-continuum---fast-syntax-highlighting/share/free_theme.zsh"
+            self.assertEqual((self.home / ".cache/fsh/secondary_theme.zsh").read_bytes(),
+                             theme.read_bytes())
         finally:
             os.write(master, b"\x15exit\n")
             try:
                 process.wait(timeout=3)
             except subprocess.TimeoutExpired:
-                process.kill()
+                os.killpg(process.pid, signal.SIGKILL)
                 process.wait(timeout=3)
             os.close(master)
 

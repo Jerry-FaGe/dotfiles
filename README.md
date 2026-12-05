@@ -219,7 +219,7 @@ CHEZMOI_TEST_BIN=/path/to/chezmoi bash check.sh
 
 `check.sh` 会在隔离的临时 `$HOME` 中检查生成清单、Bash/Zsh 语法、ShellCheck、模板渲染与离线回归测试，不会修改当前用户环境。验证记录包括[新机容器部署](docs/validation-2026-11-29.md)、[旧环境隔离迁移](docs/validation-migration-2026-12-03.md)和[实际 WSL 迁移](docs/validation-wsl-migration-2026-12-03.md)，各自记录了对应版本及覆盖范围。
 
-本机已安装与锁文件一致的 Zsh 插件时，还会复制插件到临时目录，验证首个提示符的自动建议、快捷键高亮、补全优先级和 fzf 预览样式。未安装时跳过这两项交互回归；也可用 `DOTFILES_ZINIT_TEST_HOME=/path/to/zinit` 指定插件目录，全程不下载插件。
+本机已安装与锁文件一致的 Zsh 插件时，还会复制插件到临时目录，验证首个提示符的自动建议、快捷键高亮、补全优先级和 fzf 预览样式，并拦截下载命令以检查空缓存启动不联网。高亮主题从锁定插件的本地文件初始化。未安装时跳过这两项交互回归；也可用 `DOTFILES_ZINIT_TEST_HOME=/path/to/zinit` 指定插件目录。
 
 ## 📁 仓库结构
 

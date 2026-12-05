@@ -16,7 +16,7 @@ _dotfiles_history_bindings() {
 }
 
 if (( ${+functions[zinit]} )); then
-  local name repo revision entry
+  local name repo revision entry highlight_cache highlight_theme
   local -a plugin_ices
   while read -r name repo revision entry; do
     [[ -n "$name" && "$name" != \#* && "$name" != (zinit|completions) ]] || continue
@@ -28,7 +28,19 @@ if (( ${+functions[zinit]} )); then
       history) plugin_ices+=(wait'0a' atload'_dotfiles_history_bindings') ;;
       fzf-git) plugin_ices+=(wait'0a') ;;
       # Highlight after widgets and bindings have been installed.
-      highlight) plugin_ices+=(wait'0b') ;;
+      highlight)
+        # FSH otherwise downloads its secondary theme on a cold cache.
+        # Match its cache fallback and use the theme from the pinned checkout.
+        highlight_cache=${FAST_WORK_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/fast-syntax-highlighting}
+        highlight_cache=${~highlight_cache}
+        [[ -w "$highlight_cache" ]] || highlight_cache="${XDG_CACHE_HOME:-$HOME/.cache}/fsh"
+        highlight_theme="${ZINIT[PLUGINS_DIR]}/${repo//\//---}/share/free_theme.zsh"
+        if [[ ! -e "$highlight_cache/secondary_theme.zsh" && -r "$highlight_theme" ]]; then
+          mkdir -p -- "$highlight_cache"
+          command cp -n -- "$highlight_theme" "$highlight_cache/secondary_theme.zsh"
+        fi
+        plugin_ices+=(wait'0b')
+        ;;
       # Turbo runs after the first precmd; bind suggestions without another Enter.
       autosuggestions) plugin_ices+=(wait'0c' atload'_zsh_autosuggest_start') ;;
       forgit|you-should-use) plugin_ices+=(wait'1') ;;
